@@ -1,16 +1,25 @@
 // Confirmed status colors (handoff §3). Absent and Unavailable are intentionally not part of the system.
 import type { DayDoc, DayStatus } from '@/lib/schedule';
 
+// Dot colors must stay distinct from each other at 10px, not just on a big pill.
 export const STATUS_COLORS: Record<DayStatus, string> = {
-  PRE: '#EA6B7E',
-  DUTY: '#B84B60',
-  POST: '#4C1413',
-  AM: '#8E2F45',
-  PM: '#5E1E2C',
-  OFF: '#6B7280',
-  AVAILABLE: '#D98B96',
-  ON_LEAVE: '#C18A78',
+  PRE: '#F59E0B', // amber
+  DUTY: '#DC2626', // crimson
+  POST: '#0EA5E9', // sky
+  AM: '#EAB308', // gold
+  PM: '#6366F1', // indigo
+  OFF: '#94A3B8', // slate
+  AVAILABLE: '#10B981', // emerald
+  ON_LEAVE: '#A855F7', // violet
 };
+
+// Statuses the month grid offers, and therefore the legend it shows.
+export const CYCLE_STATUSES: DayStatus[] = ['PRE', 'DUTY', 'POST', 'OFF'];
+export const SHIFT_STATUSES: DayStatus[] = ['AM', 'PM', 'OFF'];
+
+export function statusOptions(shiftMode?: string): DayStatus[] {
+  return shiftMode === 'amPm' ? SHIFT_STATUSES : CYCLE_STATUSES;
+}
 
 export const STATUS_LABELS: Record<DayStatus, string> = {
   PRE: 'Pre-Duty',

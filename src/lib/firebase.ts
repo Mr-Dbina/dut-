@@ -5,7 +5,7 @@ import { getFirestore } from '@react-native-firebase/firestore';
 
 // Same names are re-exported from firebase.web.ts so callers work on every platform.
 export { onAuthStateChanged, signOut } from '@react-native-firebase/auth';
-export { collection, doc, getDoc, getDocs, setDoc, updateDoc, writeBatch } from '@react-native-firebase/firestore';
+export { collection, deleteDoc, doc, getDoc, getDocs, setDoc, Timestamp, updateDoc, writeBatch } from '@react-native-firebase/firestore';
 
 export const auth = getAuth();
 export const db = getFirestore();
