@@ -104,6 +104,16 @@ export default function HomeScreen() {
     }
   };
 
+  // The route guard also redirects, but push explicitly so sign-out reads as an action.
+  const endSession = async () => {
+    try {
+      await signOut(auth);
+      router.replace('/sign-in');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  };
+
   const removeEvent = async (eventId: string) => {
     if (!user) return;
     setSaving(true);
@@ -121,15 +131,17 @@ export default function HomeScreen() {
   return (
     <ThemedView style={styles.container}>
       <SafeAreaView style={styles.safe}>
-        <View style={styles.header}>
+        <View style={styles.topBar}>
           <ThemedText type="subtitle">Rotation</ThemedText>
+          <View style={styles.actions}>
+            <Choice label="Edit rotation" onPress={() => router.push('/onboarding')} />
+            <Choice label="Sign out" onPress={endSession} />
+          </View>
+        </View>
+        <View style={styles.header}>
           <ThemedText type="small" themeColor="textSecondary">
             {profile?.position} · {dept?.name} · until {profile?.rotationEnd}
           </ThemedText>
-          <View style={styles.actions}>
-            <Choice label="Edit rotation" onPress={() => router.push('/onboarding')} />
-            <Choice label="Sign out" onPress={() => signOut(auth)} />
-          </View>
         </View>
 
         {error && (
@@ -266,7 +278,17 @@ export default function HomeScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1, alignItems: 'center' },
   safe: { flex: 1, width: '100%', maxWidth: 640 },
-  header: { padding: Spacing.four, gap: Spacing.two },
+  header: { paddingHorizontal: Spacing.four, paddingBottom: Spacing.two },
+  topBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    gap: Spacing.two,
+    paddingHorizontal: Spacing.four,
+    paddingTop: Spacing.two,
+    paddingBottom: Spacing.two,
+  },
   error: { paddingHorizontal: Spacing.four },
   actions: { flexDirection: 'row', gap: Spacing.two },
   monthBar: {
