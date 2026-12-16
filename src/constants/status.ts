@@ -3,9 +3,9 @@ import type { DayDoc, DayStatus } from '@/lib/schedule';
 
 // Dot colors must stay distinct from each other at 10px, not just on a big pill.
 export const STATUS_COLORS: Record<DayStatus, string> = {
-  PRE: '#F59E0B', // amber
-  DUTY: '#DC2626', // crimson
-  POST: '#0EA5E9', // sky
+  PRE: '#FAF1E8', // linen
+  DUTY: '#EA6B7E', // bubblegum
+  POST: '#4C1413', // mahogany
   AM: '#EAB308', // gold
   PM: '#6366F1', // indigo
   OFF: '#94A3B8', // slate

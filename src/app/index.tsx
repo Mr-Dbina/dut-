@@ -289,7 +289,8 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.one,
   },
   dotRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.half, minHeight: 18 },
-  dot: { width: 11, height: 11, borderRadius: 999 },
+  // Hairline keeps the light Linen dot legible on white.
+  dot: { width: 11, height: 11, borderRadius: 999, borderWidth: 1, borderColor: 'rgba(76, 20, 19, 0.25)' },
   check: { fontSize: 11, lineHeight: 14 },
   eventDot: { position: 'absolute', top: Spacing.one, right: Spacing.one, width: 6, height: 6, borderRadius: 999 },
   legend: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two, paddingHorizontal: Spacing.four, paddingBottom: Spacing.four },

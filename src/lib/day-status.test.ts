@@ -39,6 +39,12 @@ test('OFF, AM, PM have labels, grid codes, colors and hours', () => {
   assert.equal(dayHours({ status: 'OFF' }), 'No duty hours');
 });
 
+test('PRE, DUTY, POST use Linen, Bubblegum, Mahogany', () => {
+  assert.equal(STATUS_COLORS.PRE, '#FAF1E8');
+  assert.equal(STATUS_COLORS.DUTY, '#EA6B7E');
+  assert.equal(STATUS_COLORS.POST, '#4C1413');
+});
+
 test('reminder titles name the new statuses', () => {
   const title = (status: DayStatus) =>
     planReminders([{ date: '2026-12-18', day: { status, source: 'manual' } }], '23:55', new Date(2026, 11, 16))[0].title;

@@ -5,6 +5,16 @@ import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
+// Pick black or white text from the fill's relative luminance (WCAG threshold).
+function readableOn(hex: string): string | null {
+  if (!/^#[0-9A-Fa-f]{6}$/.test(hex)) return null;
+  const [r, g, b] = [1, 3, 5].map((i) => {
+    const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.179 ? '#000000' : '#ffffff';
+}
+
 export function Choice({
   label,
   selected = false,
@@ -13,6 +23,7 @@ export function Choice({
 }: PressableProps & { label: string; selected?: boolean; color?: string }) {
   const theme = useTheme();
   const active = color ?? theme.text;
+  const selectedText = (color && readableOn(color)) || theme.background;
   return (
     <Pressable
       accessibilityRole="button"
@@ -23,7 +34,7 @@ export function Choice({
         (pressed || rest.disabled) && { opacity: 0.6 },
       ]}
       {...rest}>
-      <ThemedText style={{ color: selected ? theme.background : theme.text }}>{label}</ThemedText>
+      <ThemedText style={{ color: selected ? selectedText : theme.text }}>{label}</ThemedText>
     </Pressable>
   );
 }
