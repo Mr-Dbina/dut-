@@ -20,7 +20,7 @@ rules_version = '2';
 // Subcollection: users/{uid}/days
 // Document ID: "yyyy-MM-dd"
 // Fields:
-//   - status: string (required, one of PRE|DUTY|POST|AVAILABLE|ON_LEAVE)
+//   - status: string (required, one of PRE|DUTY|POST|AM|PM|OFF|AVAILABLE|ON_LEAVE)
 //   - source: string (required, auto|manual)
 //   - modifier: string (optional, OFF|ONCE_RELIEVED)
 //   - confirmed: bool (optional)
@@ -96,7 +96,7 @@ service cloud.firestore {
         data.keys().hasAll(['status', 'source']) &&
         data.keys().hasOnly(['status', 'source', 'modifier', 'confirmed']) &&
         (!('modifier' in data) || data.modifier in ['OFF', 'ONCE_RELIEVED']) &&
-        data.status in ['PRE', 'DUTY', 'POST', 'AVAILABLE', 'ON_LEAVE'] &&
+        data.status in ['PRE', 'DUTY', 'POST', 'AM', 'PM', 'OFF', 'AVAILABLE', 'ON_LEAVE'] &&
         data.source in ['auto', 'manual'] &&
         optBool(data, 'confirmed');
     }

@@ -1,6 +1,6 @@
 // Profile + generated days in Firestore: users/{uid} and users/{uid}/days/{yyyy-MM-dd}.
 import { DEPARTMENTS } from './departments.ts';
-import { collection, db, doc, getDoc, getDocs, updateDoc, writeBatch } from './firebase';
+import { collection, db, doc, getDoc, getDocs, setDoc, updateDoc, writeBatch } from './firebase';
 import { isPhHoliday } from './holidays-ph.ts';
 import { generateDays, generateShifts, type Cycle, type Modifier, type Shift, type WeekendMode } from './rotation.ts';
 
@@ -20,7 +20,7 @@ export type Profile = {
   anchorShift?: Shift; // 12-hour shift departments only
 };
 
-export type DayStatus = 'PRE' | 'DUTY' | 'POST' | 'AM' | 'PM' | 'AVAILABLE' | 'ON_LEAVE';
+export type DayStatus = 'PRE' | 'DUTY' | 'POST' | 'AM' | 'PM' | 'OFF' | 'AVAILABLE' | 'ON_LEAVE';
 export type DayDoc = { status: DayStatus; source: 'auto' | 'manual'; modifier?: Modifier; confirmed?: boolean };
 
 const BATCH_LIMIT = 450; // Firestore allows 500 writes per batch.
@@ -37,6 +37,11 @@ export async function loadDays(uid: string): Promise<{ date: string; day: DayDoc
 
 export async function confirmDay(uid: string, date: string): Promise<void> {
   await updateDoc(doc(db, 'users', uid, 'days', date), { confirmed: true });
+}
+
+// Writes one day (manual override or rotation reset). setDoc creates the doc when the date has none.
+export async function setDayStatus(uid: string, date: string, day: DayDoc): Promise<void> {
+  await setDoc(doc(db, 'users', uid, 'days', date), day);
 }
 
 // Saves the profile and regenerates days from anchorDate on.

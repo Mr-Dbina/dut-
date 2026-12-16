@@ -9,7 +9,7 @@ import {
 } from 'firebase/firestore';
 
 export { onAuthStateChanged, signOut } from 'firebase/auth';
-export { collection, doc, getDoc, getDocs, updateDoc, writeBatch } from 'firebase/firestore';
+export { collection, doc, getDoc, getDocs, setDoc, updateDoc, writeBatch } from 'firebase/firestore';
 
 const app = initializeApp({
   apiKey: process.env.EXPO_PUBLIC_FIREBASE_API_KEY,
