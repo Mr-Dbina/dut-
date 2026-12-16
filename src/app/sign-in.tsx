@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { StyleSheet, TextInput } from 'react-native';
+import { Platform, StyleSheet, TextInput } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Choice } from '@/components/choice';
@@ -43,25 +43,29 @@ export default function SignInScreen() {
 
         <Choice label="Continue with Google" onPress={() => run(signInWithGoogle)} disabled={busy} />
 
-        <ThemedText type="smallBold" style={styles.section}>
-          Or get a sign-in link by email
-        </ThemedText>
-        <TextInput
-          value={email}
-          onChangeText={setEmail}
-          placeholder="you@example.com"
-          placeholderTextColor={theme.textSecondary}
-          autoCapitalize="none"
-          autoComplete="email"
-          keyboardType="email-address"
-          accessibilityLabel="Email address"
-          style={[styles.input, { color: theme.text, backgroundColor: theme.backgroundElement }]}
-        />
-        <Choice
-          label="Email me a link"
-          disabled={busy || !EMAIL_RE.test(email.trim())}
-          onPress={() => run(() => sendEmailLink(email.trim()), 'Check your inbox and open the link on this device.')}
-        />
+        {Platform.OS === 'web' && (
+          <>
+            <ThemedText type="smallBold" style={styles.section}>
+              Or get a sign-in link by email
+            </ThemedText>
+            <TextInput
+              value={email}
+              onChangeText={setEmail}
+              placeholder="you@example.com"
+              placeholderTextColor={theme.textSecondary}
+              autoCapitalize="none"
+              autoComplete="email"
+              keyboardType="email-address"
+              accessibilityLabel="Email address"
+              style={[styles.input, { color: theme.text, backgroundColor: theme.backgroundElement }]}
+            />
+            <Choice
+              label="Email me a link"
+              disabled={busy || !EMAIL_RE.test(email.trim())}
+              onPress={() => run(() => sendEmailLink(email.trim()), 'Check your inbox and open the link on this device.')}
+            />
+          </>
+        )}
 
         {message && <ThemedText type="small">{message}</ThemedText>}
       </SafeAreaView>
