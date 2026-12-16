@@ -1,18 +1,50 @@
-import { DarkTheme, DefaultTheme, ThemeProvider } from 'expo-router';
+import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
+import { useEffect } from 'react';
 import { useColorScheme } from 'react-native';
 
 import { AnimatedSplashOverlay } from '@/components/animated-icon';
-import AppTabs from '@/components/app-tabs';
+import { rescheduleReminders, useReminderConfirm } from '@/lib/reminders';
+import { SessionProvider, useSession } from '@/lib/session';
 
 SplashScreen.preventAutoHideAsync();
 
-export default function TabLayout() {
+export default function RootLayout() {
   const colorScheme = useColorScheme();
   return (
     <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-      <AnimatedSplashOverlay />
-      <AppTabs />
+      <SessionProvider>
+        <AnimatedSplashOverlay />
+        <Routes />
+      </SessionProvider>
     </ThemeProvider>
+  );
+}
+
+// Signed out → sign-in. Signed in without profile → onboarding. Otherwise → home.
+// Order matters: the first allowed screen is where a blocked route lands.
+function Routes() {
+  const { user, profile, loading, refreshDays } = useSession();
+
+  // Reschedule the 23:55 reminders on app open and after every rotation save (profile changes).
+  useEffect(() => {
+    if (!user || !profile) return;
+    rescheduleReminders(user.uid, profile.reminderTime).catch((e) => console.warn('Reminders not scheduled', e));
+  }, [user, profile]);
+  useReminderConfirm(user?.uid, refreshDays);
+
+  if (loading) return null;
+  return (
+    <Stack screenOptions={{ headerShown: false }}>
+      <Stack.Protected guard={!user}>
+        <Stack.Screen name="sign-in" />
+      </Stack.Protected>
+      <Stack.Protected guard={!!user && !!profile}>
+        <Stack.Screen name="index" />
+      </Stack.Protected>
+      <Stack.Protected guard={!!user}>
+        <Stack.Screen name="onboarding" />
+      </Stack.Protected>
+    </Stack>
   );
 }

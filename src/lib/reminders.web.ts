@@ -1,0 +1,6 @@
+// Web: no local notifications. Same exports as reminders.ts so callers stay platform-free.
+export async function rescheduleReminders(_uid: string, _reminderTime: string): Promise<number> {
+  return 0;
+}
+
+export function useReminderConfirm(_uid: string | undefined, _onConfirmed: () => void) {}

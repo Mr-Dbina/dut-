@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "578444796063",
+    "project_id": "dute-cal-4pmr",
+    "storage_bucket": "dute-cal-4pmr.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:578444796063:android:2ba8194b1d870fc47782aa",
+        "android_client_info": {
+          "package_name": "com.dute.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyC3C36qU9HHYo4Twy0jW-8djufbXvnQnEc"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
