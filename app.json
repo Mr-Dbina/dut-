@@ -44,6 +44,12 @@
           "imageWidth": 76
         }
       ],
+      [
+        "./plugins/withFirebaseBom",
+        {
+          "bom": "34.19.0"
+        }
+      ],
       "@react-native-firebase/app",
       "@react-native-firebase/auth",
       [
