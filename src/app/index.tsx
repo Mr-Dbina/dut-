@@ -1,38 +1,51 @@
-// Month calendar. Tap a day to override its status, or to add and delete that day's events.
-import { addMonths, eachDayOfInterval, endOfMonth, endOfWeek, format, parseISO, startOfMonth, startOfWeek } from 'date-fns';
+// Apple Calendar-style dark calendar screen: List, Compact, Stacked, Details + Year overview.
+import { addMonths, format, parseISO, startOfMonth } from 'date-fns';
+import { StatusBar } from 'expo-status-bar';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
-import { Modal, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { Choice } from '@/components/choice';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { dayHours, MODIFIER_LABELS, STATUS_COLORS, STATUS_LABELS, statusOptions } from '@/constants/status';
-import { Spacing } from '@/constants/theme';
-import { useTheme } from '@/hooks/use-theme';
+import { BottomBar } from '@/components/calendar/bottom-bar';
+import { DayPanel } from '@/components/calendar/day-panel';
+import { EventSheet } from '@/components/calendar/event-sheet';
+import { CalendarHeader } from '@/components/calendar/header';
+import { Glyph } from '@/components/calendar/icons';
+import { MonthGrid } from '@/components/calendar/month-grid';
+import { MultiMonthView } from '@/components/calendar/multi-month-view';
+import { Pill } from '@/components/calendar/pills';
+import { LayersSheet, SearchSheet, UpcomingSheet } from '@/components/calendar/sheets';
+import { YearOverview } from '@/components/calendar/year-overview';
+import { Calendar } from '@/constants/calendar';
+import { statusOptions } from '@/constants/status';
 import { autoDayFor, manualDay } from '@/lib/day-status';
 import { DEPARTMENTS } from '@/lib/departments';
-import { groupEventsByDate, validateEvent, type DayEvent } from '@/lib/event-plan';
-import { addEvent, deleteEvent, loadEvents } from '@/lib/events';
+import { groupEventsByDate, type DayEvent, type EventDraft } from '@/lib/event-plan';
+import { deleteEvent, loadEvents, saveEvent } from '@/lib/events';
 import { auth, signOut } from '@/lib/firebase';
-import { rescheduleReminders } from '@/lib/reminders';
+import { cancelEventAlert, rescheduleReminders, syncEventAlert } from '@/lib/reminders';
 import { loadDays, setDayStatus, type DayDoc } from '@/lib/schedule';
 import { useSession } from '@/lib/session';
-
-const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+import { DEFAULT_LAYERS, DEFAULT_VIEW_MODE, monthLabel, type Layers, type ViewMode } from '@/lib/calendar-view';
 
 export default function HomeScreen() {
   const { user, profile, daysVersion } = useSession();
-  const theme = useTheme();
   const [days, setDays] = useState<{ date: string; day: DayDoc }[]>([]);
   const [events, setEvents] = useState<DayEvent[]>([]);
-  const [month, setMonth] = useState(() => startOfMonth(new Date()));
-  const [selected, setSelected] = useState<string | null>(null);
-  const [draftTitle, setDraftTitle] = useState('');
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const today = format(new Date(), 'yyyy-MM-dd');
+  const [month, setMonth] = useState(() => startOfMonth(new Date()));
+  const [selectedDate, setSelectedDate] = useState(today);
+  const [viewMode, setViewMode] = useState<ViewMode>(DEFAULT_VIEW_MODE);
+  const [layers, setLayers] = useState<Layers>(DEFAULT_LAYERS);
+  const [yearView, setYearView] = useState(false);
+  const [overviewYear, setOverviewYear] = useState(() => new Date().getFullYear());
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [layersOpen, setLayersOpen] = useState(false);
+  const [upcomingOpen, setUpcomingOpen] = useState(false);
+  const [eventSheet, setEventSheet] = useState<{ date: string; event: DayEvent | null } | null>(null);
+  const [savingShift, setSavingShift] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   useFocusEffect(
     useCallback(() => {
@@ -52,60 +65,76 @@ export default function HomeScreen() {
   const options = statusOptions(dept?.shiftMode);
   const daysByDate = useMemo(() => new Map(days.map((d) => [d.date, d.day])), [days]);
   const eventsByDate = useMemo(() => groupEventsByDate(events), [events]);
-  const cells = useMemo(
-    () => eachDayOfInterval({ start: startOfWeek(month), end: endOfWeek(endOfMonth(month)) }),
-    [month],
-  );
-  const selectedDay = selected ? daysByDate.get(selected) : undefined;
-  const selectedEvents = selected ? eventsByDate.get(selected) ?? [] : [];
+  const selectedDay = daysByDate.get(selectedDate);
+  const selectedEvents = eventsByDate.get(selectedDate) ?? [];
+
+  const jumpToDate = useCallback((date: string) => {
+    setSelectedDate(date);
+    setMonth(startOfMonth(parseISO(date)));
+    setYearView(false);
+  }, []);
+
+  const goToday = useCallback(() => {
+    const now = new Date();
+    setMonth(startOfMonth(now));
+    setSelectedDate(format(now, 'yyyy-MM-dd'));
+    setYearView(false);
+  }, []);
 
   // Writes one day, updates the grid, and reschedules reminders. Reminders are a no-op on web.
-  const save = useCallback(
+  const saveShift = useCallback(
     async (date: string, day: DayDoc) => {
       if (!user) return;
-      setSaving(true);
+      setSavingShift(true);
       setError(null);
       try {
         await setDayStatus(user.uid, date, day);
-        setDays((prev) => [...prev.filter((d) => d.date !== date), { date, day }].sort((a, b) => a.date.localeCompare(b.date)));
+        setDays((prev) =>
+          [...prev.filter((d) => d.date !== date), { date, day }].sort((a, b) => a.date.localeCompare(b.date)),
+        );
         if (profile) await rescheduleReminders(user.uid, profile.reminderTime);
-        setSelected(null);
       } catch (e) {
         setError(e instanceof Error ? e.message : String(e));
       } finally {
-        setSaving(false);
+        setSavingShift(false);
       }
     },
     [user, profile],
   );
 
   const useRotation = () => {
-    if (!selected) return;
-    save(selected, profile ? autoDayFor(profile, selected) : { status: 'OFF', source: 'auto' });
+    saveShift(selectedDate, profile ? autoDayFor(profile, selectedDate) : { status: 'OFF', source: 'auto' });
   };
 
-  const createEvent = async () => {
-    if (!user || !selected) return;
-    const invalid = validateEvent({ title: draftTitle });
-    if (invalid) {
-      setError(invalid);
-      return;
-    }
-    setSaving(true);
-    setError(null);
-    try {
-      const created = await addEvent(user.uid, selected, { title: draftTitle });
-      setEvents((prev) => [...prev, created]);
-      setDraftTitle('');
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setSaving(false);
-    }
+  const handleSaveEvent = async (date: string, draft: EventDraft) => {
+    if (!user || !eventSheet) return;
+    const editingId = eventSheet.event?.id ?? null;
+    const saved = await saveEvent(user.uid, editingId, date, draft);
+    setEvents((prev) => (editingId ? prev.map((e) => (e.id === saved.id ? saved : e)) : [...prev, saved]));
+    syncEventAlert(saved).catch((e) => console.warn('Event alert not scheduled', e));
+    setEventSheet(null);
+    jumpToDate(date);
   };
 
-  // The route guard also redirects, but push explicitly so sign-out reads as an action.
+  const removeEvent = useCallback(
+    async (event: DayEvent) => {
+      if (!user) return;
+      setError(null);
+      try {
+        await deleteEvent(user.uid, event.id);
+        setEvents((prev) => prev.filter((e) => e.id !== event.id));
+        cancelEventAlert(event.id).catch(() => {});
+        setEventSheet((open) => (open?.event?.id === event.id ? null : open));
+      } catch (e) {
+        setError(e instanceof Error ? e.message : String(e));
+        throw e;
+      }
+    },
+    [user],
+  );
+
   const endSession = async () => {
+    setLayersOpen(false);
     try {
       await signOut(auth);
       router.replace('/sign-in');
@@ -114,214 +143,187 @@ export default function HomeScreen() {
     }
   };
 
-  const removeEvent = async (eventId: string) => {
-    if (!user) return;
-    setSaving(true);
-    setError(null);
-    try {
-      await deleteEvent(user.uid, eventId);
-      setEvents((prev) => prev.filter((e) => e.id !== eventId));
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setSaving(false);
-    }
+  const openYearView = () => {
+    if (!yearView) setOverviewYear(month.getFullYear());
+    setYearView((v) => !v);
   };
 
+  const monthKey = `${month.getFullYear()}-${month.getMonth()}`;
+
   return (
-    <ThemedView style={styles.container}>
-      <SafeAreaView style={styles.safe}>
-        <View style={styles.topBar}>
-          <ThemedText type="subtitle">Rotation</ThemedText>
-          <View style={styles.actions}>
-            <Choice label="Edit rotation" onPress={() => router.push('/onboarding')} />
-            <Choice label="Sign out" onPress={endSession} />
-          </View>
-        </View>
-        <View style={styles.header}>
-          <ThemedText type="small" themeColor="textSecondary">
-            {profile?.position} · {dept?.name} · until {profile?.rotationEnd}
-          </ThemedText>
-        </View>
+    <View style={styles.container}>
+      <StatusBar style="light" />
+      <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
+        <CalendarHeader
+          year={yearView ? overviewYear : month.getFullYear()}
+          yearView={yearView}
+          mode={viewMode}
+          menuOpen={menuOpen}
+          onMenuOpenChange={setMenuOpen}
+          onYearPress={openYearView}
+          onModeChange={setViewMode}
+          onSearch={() => setSearchOpen(true)}
+          onAdd={() => setEventSheet({ date: selectedDate, event: null })}
+        />
 
         {error && (
-          <ThemedText type="small" style={styles.error}>
+          <Text allowFontScaling={false} style={styles.error} numberOfLines={2}>
             {error}
-          </ThemedText>
+          </Text>
         )}
 
-        <View style={styles.monthBar}>
-          <Choice label="‹" accessibilityLabel="Previous month" onPress={() => setMonth((m) => addMonths(m, -1))} />
-          <ThemedText type="smallBold">{format(month, 'MMMM yyyy')}</ThemedText>
-          <Choice label="›" accessibilityLabel="Next month" onPress={() => setMonth((m) => addMonths(m, 1))} />
+        <View style={styles.body}>
+          {yearView ? (
+            <YearOverview
+              year={overviewYear}
+              today={today}
+              todayMonth={new Date().getMonth()}
+              daysByDate={daysByDate}
+              layers={layers}
+              onPrevYear={() => setOverviewYear((y) => y - 1)}
+              onNextYear={() => setOverviewYear((y) => y + 1)}
+              onSelectMonth={(index) => {
+                const next = new Date(overviewYear, index, 1);
+                setMonth(next);
+                setSelectedDate(format(next, 'yyyy-MM-dd'));
+                setYearView(false);
+              }}
+            />
+          ) : viewMode === 'list' ? (
+            <ScrollView contentContainerStyle={styles.listContent} showsVerticalScrollIndicator={false}>
+              <View style={styles.monthNav}>
+                <Pill
+                  accessibilityLabel="Previous month"
+                  onPress={() => setMonth((m) => addMonths(m, -1))}
+                  style={styles.navPill}>
+                  <Glyph name="left" color={Calendar.label} size={22} bold />
+                </Pill>
+                <Text allowFontScaling={false} style={styles.monthTitle}>
+                  {monthLabel(month)}
+                </Text>
+                <Pill
+                  accessibilityLabel="Next month"
+                  onPress={() => setMonth((m) => addMonths(m, 1))}
+                  style={styles.navPill}>
+                  <Glyph name="right" color={Calendar.label} size={22} bold />
+                </Pill>
+              </View>
+              <MonthGrid
+                month={month}
+                mode="list"
+                daysByDate={daysByDate}
+                eventsByDate={eventsByDate}
+                selected={selectedDate}
+                today={today}
+                layers={layers}
+                onSelect={setSelectedDate}
+                showWeekdays
+              />
+              <DayPanel
+                date={selectedDate}
+                day={selectedDay}
+                events={selectedEvents}
+                options={options}
+                saving={savingShift}
+                onOverride={(status) => saveShift(selectedDate, manualDay(status))}
+                onUseRotation={useRotation}
+                onEditEvent={(event) => setEventSheet({ date: format(event.startsAt, 'yyyy-MM-dd'), event })}
+                onDeleteEvent={(event) => {
+                  removeEvent(event).catch(() => {});
+                }}
+                onAddEvent={() => setEventSheet({ date: selectedDate, event: null })}
+              />
+            </ScrollView>
+          ) : (
+            <MultiMonthView
+              key={`${viewMode}-${monthKey}`}
+              baseMonth={month}
+              mode={viewMode}
+              daysByDate={daysByDate}
+              eventsByDate={eventsByDate}
+              selected={selectedDate}
+              today={today}
+              layers={layers}
+              onSelect={setSelectedDate}
+            />
+          )}
         </View>
 
-        <View style={styles.weekdays}>
-          {WEEKDAYS.map((w) => (
-            <ThemedText key={w} type="small" themeColor="textSecondary" style={styles.weekday}>
-              {w}
-            </ThemedText>
-          ))}
-        </View>
-
-        <View style={styles.grid}>
-          {cells.map((d) => {
-            const date = format(d, 'yyyy-MM-dd');
-            const day = daysByDate.get(date);
-            const hasEvents = (eventsByDate.get(date)?.length ?? 0) > 0;
-            const outside = d.getMonth() !== month.getMonth();
-            return (
-              <Pressable
-                key={date}
-                accessibilityRole="button"
-                accessibilityLabel={`${format(d, 'EEEE, MMMM d')}: ${day ? STATUS_LABELS[day.status] : 'no status'}${
-                  hasEvents ? ', has events' : ''
-                }`}
-                onPress={() => setSelected(date)}
-                style={[styles.cell, date === today && { borderWidth: 2, borderColor: theme.text }]}>
-                <ThemedText type="small" themeColor={outside ? 'textSecondary' : undefined}>
-                  {d.getDate()}
-                </ThemedText>
-                <View style={styles.dotRow}>
-                  {day && <View style={[styles.dot, { backgroundColor: STATUS_COLORS[day.status] }]} />}
-                  {day?.confirmed && (
-                    <ThemedText type="small" accessibilityLabel="Confirmed" style={styles.check}>
-                      ✓
-                    </ThemedText>
-                  )}
-                </View>
-                {hasEvents && <View style={[styles.eventDot, { backgroundColor: theme.textSecondary }]} />}
-              </Pressable>
-            );
-          })}
-        </View>
-
-        <View style={styles.legend}>
-          {options.map((s) => (
-            <View key={s} style={styles.legendItem}>
-              <View style={[styles.dot, { backgroundColor: STATUS_COLORS[s] }]} />
-              <ThemedText type="small" themeColor="textSecondary">
-                = {s}
-              </ThemedText>
-            </View>
-          ))}
-        </View>
+        <BottomBar
+          onToday={goToday}
+          onLayers={() => setLayersOpen(true)}
+          onUpcoming={() => setUpcomingOpen(true)}
+        />
       </SafeAreaView>
 
-      <Modal visible={!!selected} transparent animationType="fade" onRequestClose={() => setSelected(null)}>
-        <View style={styles.backdrop}>
-          <Pressable style={StyleSheet.absoluteFill} accessibilityLabel="Close" onPress={() => setSelected(null)} />
-          <ThemedView style={styles.sheet}>
-            {selected && (
-              <>
-                <ThemedText type="smallBold">{format(parseISO(selected), 'EEEE, MMM d, yyyy')}</ThemedText>
-                <ThemedText type="small" themeColor="textSecondary">
-                  {selectedDay
-                    ? `${STATUS_LABELS[selectedDay.status]} · ${dayHours(selectedDay)}${selectedDay.modifier ? ` · ${MODIFIER_LABELS[selectedDay.modifier]}` : ''}`
-                    : 'No status saved yet.'}
-                </ThemedText>
-                <View style={styles.pills}>
-                  {options.map((s) => (
-                    <Choice
-                      key={s}
-                      label={STATUS_LABELS[s]}
-                      color={STATUS_COLORS[s]}
-                      selected={selectedDay?.status === s && selectedDay.source === 'manual'}
-                      disabled={saving}
-                      onPress={() => save(selected, manualDay(s))}
-                    />
-                  ))}
-                </View>
-                <View style={styles.pills}>
-                  <Choice label="Use rotation" disabled={saving} onPress={useRotation} />
-                  <Choice label="Cancel" disabled={saving} onPress={() => setSelected(null)} />
-                </View>
+      <LayersSheet
+        visible={layersOpen}
+        layers={layers}
+        options={options}
+        profile={profile}
+        deptName={dept?.name}
+        shiftMode={dept?.shiftMode}
+        onLayersChange={setLayers}
+        onClose={() => setLayersOpen(false)}
+        onEditRotation={() => {
+          setLayersOpen(false);
+          router.push('/onboarding');
+        }}
+        onSignOut={endSession}
+      />
 
-                <View style={styles.eventList}>
-                  <ThemedText type="smallBold">Events</ThemedText>
-                  {selectedEvents.length === 0 && (
-                    <ThemedText type="small" themeColor="textSecondary">
-                      No events yet.
-                    </ThemedText>
-                  )}
-                  {selectedEvents.map((e) => (
-                    <View key={e.id} style={styles.eventRow}>
-                      <ThemedText type="small" numberOfLines={2} style={styles.eventTitle}>
-                        {e.title}
-                      </ThemedText>
-                      <Choice label="Delete" disabled={saving} onPress={() => removeEvent(e.id)} />
-                    </View>
-                  ))}
-                  <View style={styles.eventRow}>
-                    <TextInput
-                      value={draftTitle}
-                      onChangeText={setDraftTitle}
-                      placeholder="Event title"
-                      placeholderTextColor={theme.textSecondary}
-                      maxLength={200}
-                      returnKeyType="done"
-                      onSubmitEditing={createEvent}
-                      style={[styles.input, { borderColor: theme.backgroundSelected, color: theme.text }]}
-                    />
-                    <Choice label="Add" disabled={saving || !draftTitle.trim()} onPress={createEvent} />
-                  </View>
-                </View>
-              </>
-            )}
-          </ThemedView>
-        </View>
-      </Modal>
-    </ThemedView>
+      {searchOpen && (
+        <SearchSheet
+          events={events}
+          days={days}
+          onClose={() => setSearchOpen(false)}
+          onPick={(date) => {
+            setSearchOpen(false);
+            jumpToDate(date);
+          }}
+        />
+      )}
+
+      <UpcomingSheet
+        visible={upcomingOpen}
+        days={days}
+        eventsByDate={eventsByDate}
+        today={today}
+        onClose={() => setUpcomingOpen(false)}
+        onPick={(date) => {
+          setUpcomingOpen(false);
+          jumpToDate(date);
+        }}
+      />
+
+      {eventSheet && (
+        <EventSheet
+          key={`${eventSheet.event?.id ?? 'new'}-${eventSheet.date}`}
+          date={eventSheet.date}
+          event={eventSheet.event}
+          onClose={() => setEventSheet(null)}
+          onSave={handleSaveEvent}
+          onDelete={removeEvent}
+        />
+      )}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, alignItems: 'center' },
-  safe: { flex: 1, width: '100%', maxWidth: 640 },
-  header: { paddingHorizontal: Spacing.four, paddingBottom: Spacing.two },
-  topBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flexWrap: 'wrap',
-    justifyContent: 'space-between',
-    gap: Spacing.two,
-    paddingHorizontal: Spacing.four,
-    paddingTop: Spacing.two,
-    paddingBottom: Spacing.two,
-  },
-  error: { paddingHorizontal: Spacing.four },
-  actions: { flexDirection: 'row', gap: Spacing.two },
-  monthBar: {
+  container: { flex: 1, backgroundColor: Calendar.canvas },
+  safe: { flex: 1, backgroundColor: Calendar.canvas },
+  body: { flex: 1 },
+  error: { color: Calendar.today, fontSize: 13, fontWeight: '600', paddingHorizontal: 16, paddingBottom: 4 },
+  listContent: { paddingBottom: 130 },
+  monthNav: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: Spacing.four,
-    paddingBottom: Spacing.two,
+    paddingHorizontal: 12,
+    paddingTop: 2,
+    paddingBottom: 4,
   },
-  weekdays: { flexDirection: 'row', paddingHorizontal: Spacing.two },
-  weekday: { flexBasis: '14.2857%', textAlign: 'center' },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: Spacing.two, paddingBottom: Spacing.two },
-  cell: {
-    flexBasis: '14.2857%',
-    minHeight: 56,
-    borderWidth: 2,
-    borderColor: 'transparent',
-    borderRadius: 12,
-    alignItems: 'center',
-    paddingVertical: Spacing.one,
-  },
-  dotRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.half, minHeight: 18 },
-  // Hairline keeps the light Linen dot legible on white.
-  dot: { width: 11, height: 11, borderRadius: 999, borderWidth: 1, borderColor: 'rgba(76, 20, 19, 0.25)' },
-  check: { fontSize: 11, lineHeight: 14 },
-  eventDot: { position: 'absolute', top: Spacing.one, right: Spacing.one, width: 6, height: 6, borderRadius: 999 },
-  legend: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two, paddingHorizontal: Spacing.four, paddingBottom: Spacing.four },
-  legendItem: { flexDirection: 'row', alignItems: 'center', gap: Spacing.one },
-  backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0, 0, 0, 0.4)' },
-  sheet: { padding: Spacing.four, gap: Spacing.three, borderTopLeftRadius: 20, borderTopRightRadius: 20 },
-  pills: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
-  eventList: { gap: Spacing.two },
-  eventRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
-  eventTitle: { flex: 1 },
-  input: { flex: 1, borderWidth: 1, borderRadius: 8, paddingHorizontal: Spacing.two, paddingVertical: Spacing.one, minHeight: 36 },
+  navPill: { paddingHorizontal: 10 },
+  monthTitle: { color: Calendar.label, fontSize: 24, fontWeight: '800', letterSpacing: -0.4 },
 });

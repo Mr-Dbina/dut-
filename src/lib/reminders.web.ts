@@ -4,3 +4,7 @@ export async function rescheduleReminders(_uid: string, _reminderTime: string): 
 }
 
 export function useReminderConfirm(_uid: string | undefined, _onConfirmed: () => void) {}
+
+export async function syncEventAlert(_event: unknown): Promise<void> {}
+
+export async function cancelEventAlert(_eventId: string): Promise<void> {}

@@ -10,6 +10,7 @@ type EventData = {
   allDay: boolean;
   kind: string;
   notes?: string;
+  alert?: number;
 };
 
 function fromData(id: string, data: EventData): DayEvent {
@@ -21,6 +22,7 @@ function fromData(id: string, data: EventData): DayEvent {
     allDay: data.allDay,
     kind: data.kind,
     ...(data.notes ? { notes: data.notes } : {}),
+    ...(typeof data.alert === 'number' ? { alert: data.alert } : {}),
   };
 }
 
@@ -29,12 +31,13 @@ export async function loadEvents(uid: string): Promise<DayEvent[]> {
   return snap.docs.map((d) => fromData(d.id, d.data() as unknown as EventData));
 }
 
+// Creates an event when eventId is null, otherwise overwrites it (edit).
 // Throws when the draft breaks a rule, so the UI can show the message.
-export async function addEvent(uid: string, date: string, draft: EventDraft): Promise<DayEvent> {
+export async function saveEvent(uid: string, eventId: string | null, date: string, draft: EventDraft): Promise<DayEvent> {
   const invalid = validateEvent(draft);
   if (invalid) throw new Error(invalid);
   const plain = eventDoc(date, draft);
-  const ref = doc(collection(db, 'users', uid, 'events'));
+  const ref = eventId ? doc(db, 'users', uid, 'events', eventId) : doc(collection(db, 'users', uid, 'events'));
   await setDoc(ref, {
     title: plain.title,
     startsAt: Timestamp.fromDate(plain.startsAt),
@@ -42,6 +45,7 @@ export async function addEvent(uid: string, date: string, draft: EventDraft): Pr
     allDay: plain.allDay,
     kind: plain.kind || EVENT_KIND,
     ...(plain.notes ? { notes: plain.notes } : {}),
+    ...(plain.alert !== undefined ? { alert: plain.alert } : {}),
   });
   return { id: ref.id, ...plain };
 }

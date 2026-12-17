@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { dayHours, STATUS_CODES, STATUS_COLORS, STATUS_LABELS } from '../constants/status.ts';
+import { dayHours, STATUS_CODES, STATUS_COLORS, STATUS_LABELS, STATUS_SHORT_LABELS } from '../constants/status.ts';
 import { autoDayFor, manualDay } from './day-status.ts';
 import { planReminders } from './reminder-plan.ts';
 import type { DayStatus, Profile } from './schedule.ts';
@@ -39,10 +39,12 @@ test('OFF, AM, PM have labels, grid codes, colors and hours', () => {
   assert.equal(dayHours({ status: 'OFF' }), 'No duty hours');
 });
 
-test('PRE, DUTY, POST use Linen, Bubblegum, Mahogany', () => {
-  assert.equal(STATUS_COLORS.PRE, '#FAF1E8');
-  assert.equal(STATUS_COLORS.DUTY, '#EA6B7E');
-  assert.equal(STATUS_COLORS.POST, '#4C1413');
+test('PRE, DUTY, POST use high-contrast OLED colors', () => {
+  assert.equal(STATUS_COLORS.PRE, '#64D2FF');
+  assert.equal(STATUS_COLORS.DUTY, '#FF375F');
+  assert.equal(STATUS_COLORS.POST, '#FF9F0A'); // orange replaces the low-contrast mahogany
+  assert.equal(STATUS_COLORS.OFF, '#98989F');
+  assert.equal(STATUS_SHORT_LABELS.POST, 'POST');
 });
 
 test('reminder titles name the new statuses', () => {

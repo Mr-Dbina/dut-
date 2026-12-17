@@ -1,17 +1,11 @@
 // Confirmed status colors (handoff §3). Absent and Unavailable are intentionally not part of the system.
 import type { DayDoc, DayStatus } from '@/lib/schedule';
 
+import { SHIFT_COLORS } from './calendar.ts';
+
 // Dot colors must stay distinct from each other at 10px, not just on a big pill.
-export const STATUS_COLORS: Record<DayStatus, string> = {
-  PRE: '#FAF1E8', // linen
-  DUTY: '#EA6B7E', // bubblegum
-  POST: '#4C1413', // mahogany
-  AM: '#EAB308', // gold
-  PM: '#6366F1', // indigo
-  OFF: '#94A3B8', // slate
-  AVAILABLE: '#10B981', // emerald
-  ON_LEAVE: '#A855F7', // violet
-};
+// High-contrast OLED palette: see constants/calendar.ts.
+export const STATUS_COLORS: Record<DayStatus, string> = SHIFT_COLORS;
 
 // Statuses the month grid offers, and therefore the legend it shows.
 export const CYCLE_STATUSES: DayStatus[] = ['PRE', 'DUTY', 'POST', 'OFF'];
@@ -42,6 +36,18 @@ export const STATUS_CODES: Record<DayStatus, string> = {
   OFF: 'OFF',
   AVAILABLE: 'AVL',
   ON_LEAVE: 'LV',
+};
+
+// Short grid pill text (Compact/Stacked/Details views and shift badges).
+export const STATUS_SHORT_LABELS: Record<DayStatus, string> = {
+  PRE: 'PRE',
+  DUTY: 'DUTY',
+  POST: 'POST',
+  AM: 'AM',
+  PM: 'PM',
+  OFF: 'OFF',
+  AVAILABLE: 'AVAIL',
+  ON_LEAVE: 'LEAVE',
 };
 
 // Default hours per status, Philippine rotation rules (§4).
