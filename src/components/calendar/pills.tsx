@@ -1,12 +1,15 @@
 // Shared floating pills, icon clusters and status badges.
-import { Children, Fragment, memo, type ReactNode, useMemo } from 'react';
+import { createContext, memo, type ReactNode, useContext, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
+import Animated, { cubicBezier, useReducedMotion } from 'react-native-reanimated';
 
 import type { CalendarPalette } from '@/constants/calendar';
 import { useCalendarTheme } from '@/hooks/use-calendar-theme';
 import { readableOn } from '@/lib/color';
 
 export const TOUCH = 44;
+
+const EASE_OUT = cubicBezier(0.23, 1, 0.32, 1);
 
 type PillProps = {
   children: ReactNode;
@@ -33,7 +36,10 @@ export const Pill = memo(function Pill({ children, onPress, accessibilityLabel, 
   );
 });
 
-// One glass pill holding several icon buttons, hairlines between them (Apple Calendar top-right).
+// Lets a pressed ClusterButton light up the whole pill around it.
+const ClusterPress = createContext<(pressed: boolean) => void>(() => {});
+
+// One glass pill holding several icon buttons. It swells and brightens while any of them is pressed.
 export const PillCluster = memo(function PillCluster({
   children,
   style,
@@ -43,16 +49,25 @@ export const PillCluster = memo(function PillCluster({
 }) {
   const theme = useCalendarTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
-  const items = Children.toArray(children);
+  const reducedMotion = useReducedMotion();
+  const [pressed, setPressed] = useState(false);
   return (
-    <View style={[styles.cluster, style]}>
-      {items.map((child, i) => (
-        <Fragment key={i}>
-          {i > 0 && <View style={styles.clusterDivider} />}
-          {child}
-        </Fragment>
-      ))}
-    </View>
+    <ClusterPress.Provider value={setPressed}>
+      <Animated.View
+        style={[
+          styles.cluster,
+          pressed && styles.pressed,
+          {
+            transform: [{ scale: pressed && !reducedMotion ? 1.06 : 1 }],
+            transitionProperty: ['transform', 'backgroundColor', 'opacity'],
+            transitionDuration: 150,
+            transitionTimingFunction: EASE_OUT,
+          },
+          style,
+        ]}>
+        {children}
+      </Animated.View>
+    </ClusterPress.Provider>
   );
 });
 
@@ -67,13 +82,16 @@ export const ClusterButton = memo(function ClusterButton({
 }) {
   const theme = useCalendarTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
+  const setClusterPressed = useContext(ClusterPress);
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       hitSlop={4}
       onPress={onPress}
-      style={({ pressed }) => [styles.clusterButton, pressed && styles.pressed]}>
+      onPressIn={() => setClusterPressed(true)}
+      onPressOut={() => setClusterPressed(false)}
+      style={({ pressed }) => [styles.clusterButton, pressed && styles.clusterButtonPressed]}>
       {children}
     </Pressable>
   );
@@ -109,7 +127,7 @@ function makeStyles(theme: CalendarPalette) {
       borderRadius: 999,
       backgroundColor: theme.glass,
       borderWidth: 1,
-      borderColor: theme.glassBorder,
+      borderColor: theme.pillBorder,
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'center',
@@ -121,11 +139,10 @@ function makeStyles(theme: CalendarPalette) {
       borderRadius: 999,
       backgroundColor: theme.glass,
       borderWidth: 1,
-      borderColor: theme.glassBorder,
-      overflow: 'hidden',
+      borderColor: theme.pillBorder,
     },
-    clusterDivider: { width: StyleSheet.hairlineWidth, alignSelf: 'stretch', backgroundColor: theme.separator },
-    clusterButton: { width: TOUCH, height: TOUCH, alignItems: 'center', justifyContent: 'center' },
+    clusterButton: { width: 50, height: TOUCH, alignItems: 'center', justifyContent: 'center' },
+    clusterButtonPressed: { opacity: 0.5 },
     pressed: { backgroundColor: theme.elevated },
     disabled: { opacity: 0.4 },
     badge: { borderRadius: 999, paddingHorizontal: 9, paddingVertical: 4 },

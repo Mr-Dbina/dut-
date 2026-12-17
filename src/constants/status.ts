@@ -23,7 +23,7 @@ export function editStatusOptions(shiftMode?: string): DayStatus[] {
 export const STATUS_LABELS: Record<DayStatus, string> = {
   PRE: 'Pre-Duty',
   DUTY: 'Duty',
-  POST: 'Post-Duty',
+  POST: 'From-Duty',
   AM: 'AM Shift',
   PM: 'PM Shift',
   OFF: 'Off Duty',
@@ -36,7 +36,7 @@ export const STATUS_LABELS: Record<DayStatus, string> = {
 export const STATUS_CODES: Record<DayStatus, string> = {
   PRE: 'PRE',
   DUTY: 'DUT',
-  POST: 'POS',
+  POST: 'FRM',
   AM: 'AM',
   PM: 'PM',
   OFF: 'OFF',
@@ -49,7 +49,7 @@ export const STATUS_CODES: Record<DayStatus, string> = {
 export const STATUS_SHORT_LABELS: Record<DayStatus, string> = {
   PRE: 'PRE',
   DUTY: 'DUTY',
-  POST: 'POST',
+  POST: 'FROM', // saved data keeps the POST key
   AM: 'AM',
   PM: 'PM',
   OFF: 'OFF',

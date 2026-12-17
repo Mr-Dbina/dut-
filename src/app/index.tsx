@@ -3,7 +3,7 @@ import { addDays, addMonths, format, parseISO, startOfMonth } from 'date-fns';
 import { StatusBar } from 'expo-status-bar';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, useColorScheme, View } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -20,6 +20,7 @@ import { YearOverview } from '@/components/calendar/year-overview';
 import type { CalendarPalette } from '@/constants/calendar';
 import { editStatusOptions, statusOptions } from '@/constants/status';
 import { useCalendarTheme } from '@/hooks/use-calendar-theme';
+import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useHorizontalSwipe } from '@/hooks/use-horizontal-swipe';
 import {
   currentStatusColorOverrides,

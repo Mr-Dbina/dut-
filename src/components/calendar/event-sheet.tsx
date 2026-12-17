@@ -10,7 +10,6 @@ import {
   Switch,
   Text,
   TextInput,
-  useColorScheme,
   View,
 } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
@@ -18,6 +17,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { CalendarPalette } from '@/constants/calendar';
 import { useCalendarTheme } from '@/hooks/use-calendar-theme';
+import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useStatusColors } from '@/hooks/use-status-colors';
 import {
   ALERT_OPTIONS,

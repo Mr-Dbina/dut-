@@ -1,13 +1,13 @@
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect, useState } from 'react';
-import { useColorScheme } from 'react-native';
 
 import { SkeletonLoader } from '@/components/skeleton-loader';
+import { useColorScheme } from '@/hooks/use-color-scheme';
 import { rescheduleReminders, useReminderConfirm } from '@/lib/reminders';
 import { SessionProvider, useSession } from '@/lib/session';
 
-// Keep the pure-black native splash up until the in-app skeleton paints its first frame.
+// Keep the native splash up until the in-app skeleton paints its first frame.
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
 export default function RootLayout() {
@@ -21,7 +21,7 @@ export default function RootLayout() {
   );
 }
 
-// Shows the black skeleton while auth / Firestore hydrate, then fades into the app.
+// Shows the skeleton while auth / Firestore hydrate, then fades into the app.
 function Shell() {
   const { loading } = useSession();
   const [skeletonDone, setSkeletonDone] = useState(false);

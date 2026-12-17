@@ -183,7 +183,7 @@ export default function OnboardingScreen() {
               </View>
               {stepper('pre', 'Pre-Duty days', [1, 2, 3])}
               {stepper('duty', 'Duty days', [1, 2])}
-              {stepper('post', 'Post-Duty days', [0, 1, 2])}
+              {stepper('post', 'From-Duty days', [0, 1, 2])}
               <ThemedText type="small" themeColor="textSecondary">
                 Cycle: {seq.join(' → ')}
               </ThemedText>

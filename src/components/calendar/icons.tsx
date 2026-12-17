@@ -1,11 +1,14 @@
 // Vector-free icons drawn with Views, since the project ships no icon font.
 // Crisp at any density, no dependency, same stroke weight on iOS and Android.
+import type { ReactNode } from 'react';
 import { StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
+
+import type { ViewMode } from '@/lib/calendar-view';
 
 type IconProps = { color?: string; size?: number };
 
 export function PlusIcon({ color = '#FFFFFF', size = 18 }: IconProps) {
-  const stroke = 2;
+  const stroke = 1.75;
   return (
     <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
       <View style={{ position: 'absolute', width: size, height: stroke, borderRadius: stroke, backgroundColor: color }} />
@@ -15,19 +18,24 @@ export function PlusIcon({ color = '#FFFFFF', size = 18 }: IconProps) {
 }
 
 export function SearchIcon({ color = '#FFFFFF', size = 18 }: IconProps) {
-  const d = Math.round(size * 0.68);
-  const handle = Math.round(size * 0.42);
+  const ring = size * 0.82;
+  const handle = size * 0.11;
+  // The handle runs at 45deg from the ring's edge to the bottom-right corner.
+  const start = ring / 2 + (ring / 2 - 1) * Math.SQRT1_2;
+  const end = size - handle / 2;
+  const length = (end - start) * Math.SQRT2 + handle;
+  const middle = (start + end) / 2;
   return (
     <View style={{ width: size, height: size }}>
-      <View style={{ width: d, height: d, borderRadius: d, borderWidth: 2, borderColor: color }} />
+      <View style={{ width: ring, height: ring, borderRadius: ring, borderWidth: 1.75, borderColor: color }} />
       <View
         style={{
           position: 'absolute',
-          right: 0,
-          bottom: Math.round(size * 0.08),
-          width: handle,
-          height: 2,
-          borderRadius: 1,
+          left: middle - length / 2,
+          top: middle - handle / 2,
+          width: length,
+          height: handle,
+          borderRadius: handle,
           backgroundColor: color,
           transform: [{ rotate: '45deg' }],
         }}
@@ -36,16 +44,55 @@ export function SearchIcon({ color = '#FFFFFF', size = 18 }: IconProps) {
   );
 }
 
-// Three lines: the Apple "view mode" glyph.
-export function ViewModeIcon({ color = '#FFFFFF', size = 18 }: IconProps) {
-  const bar = 2;
-  return (
-    <View style={{ width: size, height: size, justifyContent: 'space-between' }}>
-      <View style={{ width: size, height: bar, borderRadius: bar, backgroundColor: color }} />
-      <View style={{ width: size, height: bar, borderRadius: bar, backgroundColor: color }} />
-      <View style={{ width: size * 0.66, height: bar, borderRadius: bar, backgroundColor: color }} />
-    </View>
-  );
+// One glyph per calendar view, in the header pill and in the view menu.
+export function ViewModeIcon({ mode, color = '#FFFFFF', size = 20 }: IconProps & { mode: ViewMode }) {
+  const stroke = 1.5;
+  const line = { height: stroke, borderRadius: stroke, backgroundColor: color };
+  const box = { height: Math.round(size * 0.38), borderWidth: stroke, borderColor: color };
+  let glyph: ReactNode;
+  if (mode === 'compact') {
+    // Capsule split into four cells.
+    glyph = (
+      <View style={[box, { width: size, borderRadius: size, flexDirection: 'row', justifyContent: 'space-evenly' }]}>
+        {[0, 1, 2].map((i) => (
+          <View key={i} style={{ width: stroke, backgroundColor: color }} />
+        ))}
+      </View>
+    );
+  } else if (mode === 'stacked') {
+    // Two capsules.
+    glyph = (
+      <>
+        <View style={[box, { width: size, borderRadius: size }]} />
+        <View style={[box, { width: size, borderRadius: size }]} />
+      </>
+    );
+  } else if (mode === 'details') {
+    // Two cards, each with a line of text.
+    glyph = (
+      <>
+        {[0.6, 0.3].map((text) => (
+          <View key={text} style={[box, { width: size * 0.95, borderRadius: 2, paddingLeft: 2, justifyContent: 'center' }]}>
+            <View style={[line, { width: size * text }]} />
+          </View>
+        ))}
+      </>
+    );
+  } else {
+    // Month box above two bulleted lines.
+    glyph = (
+      <>
+        <View style={[box, { width: size * 0.8, borderRadius: 2 }]} />
+        {[0, 1].map((i) => (
+          <View key={i} style={{ width: size * 0.8, flexDirection: 'row', gap: 1.5 }}>
+            <View style={[line, { width: stroke }]} />
+            <View style={[line, { flex: 1 }]} />
+          </View>
+        ))}
+      </>
+    );
+  }
+  return <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center', gap: 2 }}>{glyph}</View>;
 }
 
 // Three stacked plates: the Layers / Calendars glyph.
@@ -120,49 +167,6 @@ export function ChevronIcon({
           { transform: [offset, { rotate: '45deg' }] },
         ]}
       />
-    </View>
-  );
-}
-
-// Mini wireframe preview of a calendar view mode, shown in the view-switcher popover.
-export function ModeWireframe({ mode, color = '#FFFFFF', size = 18 }: IconProps & { mode: 'list' | 'compact' | 'stacked' | 'details' }) {
-  const bar = 2;
-  if (mode === 'compact' || mode === 'stacked') {
-    const cols = 3;
-    const rows = 3;
-    const cell = (size - 2) / cols;
-    return (
-      <View style={{ width: size, height: size, flexDirection: 'row', flexWrap: 'wrap', alignContent: 'space-between' }}>
-        {Array.from({ length: cols * rows }, (_, i) => (
-          <View
-            key={i}
-            style={{
-              width: mode === 'stacked' ? (size - 2) / 2 : cell - 1,
-              height: mode === 'stacked' ? 5 : cell - 2,
-              borderRadius: 2,
-              marginRight: 1,
-              marginBottom: 1,
-              borderWidth: mode === 'stacked' ? 1 : 0,
-              borderColor: color,
-              backgroundColor: mode === 'compact' ? color : 'transparent',
-            }}
-          />
-        ))}
-      </View>
-    );
-  }
-  return (
-    <View style={{ width: size, height: size, justifyContent: 'space-between', paddingVertical: 1 }}>
-      {[0, 1, 2].map((i) => (
-        <View key={i} style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
-          <View style={{ width: bar, height: bar, borderRadius: 1, backgroundColor: color }} />
-          {mode === 'details' ? (
-            <View style={{ width: size - bar - 2, height: 4, borderRadius: 2, borderWidth: 1, borderColor: color }} />
-          ) : (
-            <View style={{ flex: 1, height: bar, borderRadius: 1, backgroundColor: color }} />
-          )}
-        </View>
-      ))}
     </View>
   );
 }

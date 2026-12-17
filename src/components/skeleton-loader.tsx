@@ -1,4 +1,4 @@
-// Pure-black startup skeleton mirroring the List calendar layout.
+// Startup skeleton mirroring the List calendar layout.
 // Hides the native splash on first layout, then fades out when auth/Firestore hydration ends.
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect, useMemo } from 'react';
@@ -14,8 +14,7 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
 
-const PLACEHOLDER = '#1C1C1E';
-const PLACEHOLDER_BRIGHT = '#2C2C2E';
+import { useCalendarTheme } from '@/hooks/use-calendar-theme';
 
 type BlockProps = {
   style?: StyleProp<ViewStyle>;
@@ -25,6 +24,7 @@ type BlockProps = {
 
 // One shimmering placeholder. Stagger delays left-to-right so the sweep moves across the grid.
 function Block({ style, delay = 0, bright }: BlockProps) {
+  const theme = useCalendarTheme();
   const pulse = useSharedValue(0);
   useEffect(() => {
     pulse.value = withDelay(
@@ -33,7 +33,7 @@ function Block({ style, delay = 0, bright }: BlockProps) {
     );
   }, [delay, pulse]);
   const animatedStyle = useAnimatedStyle(() => ({ opacity: 0.5 + pulse.value * 0.45 }));
-  return <Animated.View style={[styles.block, bright && styles.blockBright, style, animatedStyle]} />;
+  return <Animated.View style={[styles.block, { backgroundColor: bright ? theme.elevated : theme.card }, style, animatedStyle]} />;
 }
 
 type Props = {
@@ -43,6 +43,7 @@ type Props = {
 
 export function SkeletonLoader({ loading, onDone }: Props) {
   const insets = useSafeAreaInsets();
+  const theme = useCalendarTheme();
   const opacity = useSharedValue(1);
   const weeks = useMemo(() => Array.from({ length: 6 }, (_, i) => i), []);
   const days = useMemo(() => Array.from({ length: 7 }, (_, i) => i), []);
@@ -62,7 +63,7 @@ export function SkeletonLoader({ loading, onDone }: Props) {
       onLayout={() => {
         SplashScreen.hideAsync().catch(() => {});
       }}
-      style={[styles.root, { paddingTop: insets.top + 8, paddingBottom: Math.max(insets.bottom, 12) + 8 }, fadeStyle]}>
+      style={[styles.root, { backgroundColor: theme.canvas, paddingTop: insets.top + 8, paddingBottom: Math.max(insets.bottom, 12) + 8 }, fadeStyle]}>
       <View style={styles.topBar}>
         <Block style={styles.yearPill} />
         <View style={styles.cluster}>
@@ -90,7 +91,7 @@ export function SkeletonLoader({ loading, onDone }: Props) {
             return (
               <View key={`${week}-${day}`} style={styles.cell}>
                 <Block
-                  style={[styles.circle, isToday && styles.circleToday]}
+                  style={[styles.circle, isToday && { borderWidth: 1, borderColor: theme.glassBorder }]}
                   bright={isToday}
                   delay={(day + week * 0.5) * 35}
                 />
@@ -112,8 +113,8 @@ export function SkeletonLoader({ loading, onDone }: Props) {
             <Block key={i} style={styles.statusPill} delay={i * 50} />
           ))}
         </View>
-        <Block style={styles.card} delay={80} />
-        <Block style={styles.card} delay={140} />
+        <Block style={[styles.card, { borderColor: theme.glassBorder }]} delay={80} />
+        <Block style={[styles.card, { borderColor: theme.glassBorder }]} delay={140} />
       </View>
 
       <View style={[styles.bottomBar, { bottom: Math.max(insets.bottom, 10) + 16 }]}>
@@ -135,12 +136,10 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    backgroundColor: '#000000',
     zIndex: 1000,
     paddingHorizontal: 12,
   },
-  block: { backgroundColor: PLACEHOLDER, borderRadius: 8 },
-  blockBright: { backgroundColor: PLACEHOLDER_BRIGHT },
+  block: { borderRadius: 8 },
   topBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 2, paddingBottom: 10 },
   yearPill: { width: 92, height: 44, borderRadius: 999 },
   cluster: { flexDirection: 'row', alignItems: 'center', gap: 2 },
@@ -153,7 +152,6 @@ const styles = StyleSheet.create({
   grid: { flexDirection: 'row', flexWrap: 'wrap' },
   cell: { flexBasis: '14.2857%', alignItems: 'center', paddingTop: 5, gap: 5 },
   circle: { width: 32, height: 32, borderRadius: 999 },
-  circleToday: { borderWidth: 1, borderColor: 'rgba(255,255,255,0.22)' },
   dot: { width: 5, height: 5, borderRadius: 999 },
   agenda: { paddingHorizontal: 4, paddingTop: 18, gap: 10 },
   agendaHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
@@ -165,9 +163,7 @@ const styles = StyleSheet.create({
   card: {
     height: Platform.OS === 'ios' ? 150 : 140,
     borderRadius: 22,
-    backgroundColor: '#1C1C1E',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.14)',
   },
   bottomBar: {
     position: 'absolute',

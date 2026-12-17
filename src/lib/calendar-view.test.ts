@@ -113,6 +113,7 @@ test('search matches event titles, notes and dates', () => {
 
 test('search matches shift labels, codes and dates', () => {
   const days = [day('2026-12-16', 'POST'), day('2026-12-17', 'PRE'), day('2026-12-18', 'OFF')];
+  assert.deepEqual(searchDays(days, 'from').map((d) => d.date), ['2026-12-16']);
   assert.deepEqual(searchDays(days, 'post').map((d) => d.date), ['2026-12-16']);
   assert.deepEqual(searchDays(days, 'pre').map((d) => d.date), ['2026-12-17']);
   assert.deepEqual(searchDays(days, 'off duty').map((d) => d.date), ['2026-12-18']);
@@ -134,7 +135,7 @@ test('upcoming days merge shifts and events from today on', () => {
 test('approved shift status palette is wired to the calendar', () => {
   assert.deepEqual(
     { PRE: SHIFT_COLORS.PRE, DUTY: SHIFT_COLORS.DUTY, POST: SHIFT_COLORS.POST, OFF: SHIFT_COLORS.OFF },
-    { PRE: '#D98B96', DUTY: '#EA6B7E', POST: '#B84B60', OFF: '#858596' },
+    { PRE: '#FFB0C4', DUTY: '#F0476F', POST: '#B84B60', OFF: '#858596' },
   );
   for (const [status, color] of Object.entries(SHIFT_COLORS)) {
     assert.match(color, /^#[0-9A-F]{6}$/);

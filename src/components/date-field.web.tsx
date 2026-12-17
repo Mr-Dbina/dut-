@@ -1,8 +1,8 @@
 // Web date picker: the browser's native <input type="date">. min/max grey out past and far-future dates;
 // a typed out-of-range date is still caught by the caller's validation.
-import { useColorScheme } from 'react-native';
 
 import { Spacing } from '@/constants/theme';
+import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useTheme } from '@/hooks/use-theme';
 
 import type { DateFieldProps } from './date-field';

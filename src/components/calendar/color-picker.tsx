@@ -7,8 +7,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { CalendarPalette } from '@/constants/calendar';
 import { STATUS_LABELS } from '@/constants/status';
 import { useCalendarTheme } from '@/hooks/use-calendar-theme';
+import { useColorScheme } from '@/hooks/use-color-scheme';
 import type { DayStatus } from '@/lib/schedule';
-import { DEFAULT_STATUS_COLORS, isValidHexColor, STATUS_COLOR_PRESETS } from '@/lib/status-colors';
+import { defaultStatusColors, isValidHexColor, STATUS_COLOR_PRESETS } from '@/lib/status-colors';
 
 import { Glyph } from './icons';
 import { Pill, TOUCH } from './pills';
@@ -24,6 +25,7 @@ type Props = {
 export function ColorPickerModal({ visible, status, current, onClose, onSave }: Props) {
   const insets = useSafeAreaInsets();
   const theme = useCalendarTheme();
+  const scheme = useColorScheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   // Parent remounts this via key when the picked status changes, so state starts from `current`.
   const [hex, setHex] = useState(current);
@@ -103,7 +105,7 @@ export function ColorPickerModal({ visible, status, current, onClose, onSave }: 
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Restore the default color for this status"
-                onPress={() => status && setHex(DEFAULT_STATUS_COLORS[status])}
+                onPress={() => status && setHex(defaultStatusColors(scheme)[status])}
                 style={({ pressed }) => [styles.defaultButton, pressed && styles.pressed]}>
                 <Text allowFontScaling={false} style={styles.defaultText}>
                   Default

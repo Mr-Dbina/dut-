@@ -40,11 +40,12 @@ test('OFF, AM, PM have labels, grid codes, colors and hours', () => {
 });
 
 test('PRE, DUTY, POST, OFF use the approved rose and gray palette', () => {
-  assert.equal(STATUS_COLORS.PRE, '#D98B96');
-  assert.equal(STATUS_COLORS.DUTY, '#EA6B7E');
+  assert.equal(STATUS_COLORS.PRE, '#FFB0C4');
+  assert.equal(STATUS_COLORS.DUTY, '#F0476F');
   assert.equal(STATUS_COLORS.POST, '#B84B60');
   assert.equal(STATUS_COLORS.OFF, '#858596');
-  assert.equal(STATUS_SHORT_LABELS.POST, 'POST');
+  assert.equal(STATUS_SHORT_LABELS.POST, 'FROM');
+  assert.equal(STATUS_LABELS.POST, 'From-Duty');
 });
 
 test('reminder titles name the new statuses', () => {

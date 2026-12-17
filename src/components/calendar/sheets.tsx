@@ -8,6 +8,7 @@ import type { CalendarPalette } from '@/constants/calendar';
 import { STATUS_LABELS } from '@/constants/status';
 import { useCalendarTheme } from '@/hooks/use-calendar-theme';
 import { useStatusColors } from '@/hooks/use-status-colors';
+import { setThemePreference, useThemePreference } from '@/hooks/use-theme-preference';
 import {
   eventTimeLabel,
   searchDays,
@@ -18,6 +19,7 @@ import {
 import type { DayEvent } from '@/lib/event-plan';
 import type { DayDoc, DayStatus, Profile } from '@/lib/schedule';
 import { STATUS_COLOR_ROWS } from '@/lib/status-colors';
+import { THEME_OPTIONS } from '@/lib/theme-mode';
 
 import { ColorPickerModal } from './color-picker';
 import { Glyph, SearchIcon } from './icons';
@@ -96,6 +98,7 @@ export function LayersSheet({
   const theme = useCalendarTheme();
   const colors = useStatusColors();
   const styles = useMemo(() => makeStyles(theme), [theme]);
+  const themePreference = useThemePreference();
   const [picking, setPicking] = useState<DayStatus | null>(null);
   const cycle = profile?.cycle;
   const summary = profile
@@ -103,7 +106,7 @@ export function LayersSheet({
     : 'No rotation configured';
   const detail = profile
     ? cycle && shiftMode !== 'amPm'
-      ? `${cycle.pre} PRE \u00b7 ${cycle.duty} DUTY \u00b7 ${cycle.post} POST \u00b7 until ${profile.rotationEnd}`
+      ? `${cycle.pre} PRE \u00b7 ${cycle.duty} DUTY \u00b7 ${cycle.post} FROM \u00b7 until ${profile.rotationEnd}`
       : `Until ${profile.rotationEnd}`
     : 'Set up a rotation to see shift statuses.';
 
@@ -208,6 +211,30 @@ export function LayersSheet({
                 </Text>
                 <Glyph name="right" color={theme.labelSecondary} size={22} bold />
               </Pressable>
+            </View>
+
+            <Text allowFontScaling={false} style={styles.groupLabel}>
+              APPEARANCE
+            </Text>
+            <View style={styles.group} accessibilityRole="radiogroup">
+              {THEME_OPTIONS.map((option, index) => (
+                <Pressable
+                  key={option.value}
+                  accessibilityRole="radio"
+                  aria-checked={themePreference === option.value}
+                  accessibilityLabel={`${option.label} appearance`}
+                  onPress={() => setThemePreference(option.value)}
+                  style={({ pressed }) => [
+                    styles.row,
+                    index > 0 && styles.rowTopDivider,
+                    pressed && styles.rowPressed,
+                  ]}>
+                  <Text allowFontScaling={false} style={styles.rowTitle}>
+                    {option.label}
+                  </Text>
+                  {themePreference === option.value && <Glyph name="check" color={theme.today} size={18} bold />}
+                </Pressable>
+              ))}
             </View>
 
             <Text allowFontScaling={false} style={styles.groupLabel}>
