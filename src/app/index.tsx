@@ -31,9 +31,11 @@ import { DEPARTMENTS } from '@/lib/departments';
 import {
   activeBlock,
   blockForDate,
+  clearForwardDates,
   normalizeBlocks,
   shiftCycleForward,
   upsertBlock,
+  withoutDates,
   type DutyBlock,
 } from '@/lib/duty-blocks';
 import { groupEventsByDate, type DayEvent, type EventDraft } from '@/lib/event-plan';
@@ -41,6 +43,9 @@ import { deleteEvent, loadEvents, saveEvent } from '@/lib/events';
 import { auth, signOut } from '@/lib/firebase';
 import { cancelEventAlert, rescheduleReminders, syncEventAlert } from '@/lib/reminders';
 import {
+  clearDayStatus,
+  clearDayStatuses,
+  deleteDutyBlock,
   loadDays,
   saveDutyBlock,
   saveStatusColors,
@@ -265,6 +270,34 @@ export default function HomeScreen() {
     [user, profile, blocks, selectedDate],
   );
 
+  // Clears the status from the sheet: just this day, or from this date through the block's end.
+  const clearEditStatus = useCallback(
+    async (scope: EditScope) => {
+      if (!user) return;
+      setSavingShift(true);
+      setError(null);
+      try {
+        if (scope === 'day') {
+          await clearDayStatus(user.uid, selectedDate);
+          setDays((prev) => withoutDates(prev, [selectedDate]));
+        } else {
+          const block = blockForDate(blocks, selectedDate);
+          if (!block) throw new Error('No duty block covers this date.');
+          const dates = clearForwardDates(block, selectedDate);
+          if (dates.length > 0) await clearDayStatuses(user.uid, dates);
+          setDays((prev) => withoutDates(prev, dates));
+        }
+        if (profile) await rescheduleReminders(user.uid, profile.reminderTime);
+        setEditStatusOpen(false);
+      } catch (e) {
+        setError(e instanceof Error ? e.message : String(e));
+      } finally {
+        setSavingShift(false);
+      }
+    },
+    [user, profile, blocks, selectedDate],
+  );
+
   // Saves a new/edited duty block. Existing blocks keep their history; overlaps are truncated.
   const saveDuty = useCallback(
     async (next: DutyBlock) => {
@@ -276,6 +309,33 @@ export default function HomeScreen() {
         const isEdit = existing.some((b) => b.id === next.id);
         const nextBlocks = isEdit ? existing.map((b) => (b.id === next.id ? next : b)) : upsertBlock(existing, next);
         await saveDutyBlock(user.uid, nextBlocks, {
+          ...profile,
+          statusColors: currentStatusColorOverrides(),
+        });
+        const loaded = await loadDays(user.uid);
+        setDays(loaded);
+        await reloadProfile();
+        await rescheduleReminders(user.uid, profile.reminderTime);
+        setDutySheet(null);
+      } catch (e) {
+        setError(e instanceof Error ? e.message : String(e));
+      } finally {
+        setSavingShift(false);
+      }
+    },
+    [user, profile, reloadProfile],
+  );
+
+  // Deletes one duty block and its auto-generated days; other blocks and manual overrides stay.
+  const removeDuty = useCallback(
+    async (target: DutyBlock) => {
+      if (!user || !profile) return;
+      setSavingShift(true);
+      setError(null);
+      try {
+        const existing = normalizeBlocks(profile);
+        const remaining = existing.filter((b) => b.id !== target.id);
+        await deleteDutyBlock(user.uid, remaining, target, {
           ...profile,
           statusColors: currentStatusColorOverrides(),
         });
@@ -484,6 +544,7 @@ export default function HomeScreen() {
         saving={savingShift}
         onClose={() => setEditStatusOpen(false)}
         onApply={applyEditStatus}
+        onClear={clearEditStatus}
       />
 
       <Modal visible={addMenuOpen} transparent animationType="fade" onRequestClose={() => setAddMenuOpen(false)}>
@@ -529,6 +590,7 @@ export default function HomeScreen() {
         saving={savingShift}
         onClose={() => setDutySheet(null)}
         onSave={saveDuty}
+        onDelete={removeDuty}
       />
     </View>
   );

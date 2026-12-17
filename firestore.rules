@@ -16,11 +16,14 @@ rules_version = '2';
 //   - cycle: map { pre: int 1-3, duty: int 1-2, post: int 0-2 }
 //   - anchorDate: string (yyyy-MM-dd, day the user stated their status)
 //   - anchorIndex: int (0 to pre+duty+post-1, position of that status in the cycle)
+//   - anchorShift: string (optional, AM|PM, 12-hour shift departments only)
+//   - blocks: list (optional, dated DutyBlock maps; see isValidBlocks)
+//   - statusColors: map (optional, status -> "#rrggbb" overrides; see isValidStatusColors)
 //
 // Subcollection: users/{uid}/days
 // Document ID: "yyyy-MM-dd"
 // Fields:
-//   - status: string (required, one of PRE|DUTY|POST|AM|PM|OFF|AVAILABLE|ON_LEAVE)
+//   - status: string (required, one of PRE|DUTY|POST|AM|PM|OFF|AVAILABLE|ON_LEAVE|LEAVE)
 //   - source: string (required, auto|manual)
 //   - modifier: string (optional, OFF|ONCE_RELIEVED)
 //   - confirmed: bool (optional)
@@ -68,6 +71,31 @@ service cloud.firestore {
 
     // ---------------- Domain Validators ----------------
 
+    // Blocks are validated shallowly (type, size and key set of the list itself):
+    // Firestore rules cannot iterate a list, so per-block fields stay client-trusted.
+    // Ownership still gates every write, and writes come only from this app.
+    function isValidBlocks(blocks) {
+      return blocks is list && blocks.size() <= 100;
+    }
+
+    function isHexColor(v) {
+      return v is string && v.matches("^#[0-9a-fA-F]{6}$");
+    }
+
+    function isValidStatusColors(m) {
+      return m is map && m.size() <= 9 &&
+        m.keys().hasOnly(['PRE', 'DUTY', 'POST', 'AM', 'PM', 'OFF', 'AVAILABLE', 'ON_LEAVE', 'LEAVE']) &&
+        (!('PRE' in m) || isHexColor(m.PRE)) &&
+        (!('DUTY' in m) || isHexColor(m.DUTY)) &&
+        (!('POST' in m) || isHexColor(m.POST)) &&
+        (!('AM' in m) || isHexColor(m.AM)) &&
+        (!('PM' in m) || isHexColor(m.PM)) &&
+        (!('OFF' in m) || isHexColor(m.OFF)) &&
+        (!('AVAILABLE' in m) || isHexColor(m.AVAILABLE)) &&
+        (!('ON_LEAVE' in m) || isHexColor(m.ON_LEAVE)) &&
+        (!('LEAVE' in m) || isHexColor(m.LEAVE));
+    }
+
     function isValidCycle(c) {
       return c is map && c.keys().hasAll(["pre", "duty", "post"]) && c.keys().hasOnly(["pre", "duty", "post"]) &&
         c.pre is number && c.pre >= 1 && c.pre <= 3 &&
@@ -77,8 +105,11 @@ service cloud.firestore {
 
     function isValidProfile(data) {
       let fields = ["position", "departmentCode", "timezone", "reminderTime", "rotationEnd",
-                    "weekendMode", "cycle", "anchorDate", "anchorIndex"];
-      return data.keys().hasAll(fields) && data.keys().hasOnly(fields) &&
+                    "weekendMode", "cycle", "anchorDate", "anchorIndex",
+                    "anchorShift", "blocks", "statusColors"];
+      return data.keys().hasAll(["position", "departmentCode", "timezone", "reminderTime", "rotationEnd",
+                                 "weekendMode", "cycle", "anchorDate", "anchorIndex"]) &&
+        data.keys().hasOnly(fields) &&
         data.position in ["Clerk", "Intern", "Resident", "Fellow", "Consultant", "Other"] &&
         data.departmentCode is string && data.departmentCode.size() >= 1 && data.departmentCode.size() <= 20 &&
         data.timezone is string && data.timezone.size() >= 1 && data.timezone.size() <= 64 &&
@@ -88,7 +119,10 @@ service cloud.firestore {
         isValidCycle(data.cycle) &&
         isDateString(data.anchorDate) &&
         data.anchorIndex is number && data.anchorIndex >= 0 &&
-        data.anchorIndex < data.cycle.pre + data.cycle.duty + data.cycle.post;
+        data.anchorIndex < data.cycle.pre + data.cycle.duty + data.cycle.post &&
+        (!('anchorShift' in data) || data.anchorShift in ["AM", "PM"]) &&
+        (!('blocks' in data) || isValidBlocks(data.blocks)) &&
+        (!('statusColors' in data) || isValidStatusColors(data.statusColors));
     }
 
     function isValidDay(dateId, data) {
@@ -96,7 +130,7 @@ service cloud.firestore {
         data.keys().hasAll(['status', 'source']) &&
         data.keys().hasOnly(['status', 'source', 'modifier', 'confirmed']) &&
         (!('modifier' in data) || data.modifier in ['OFF', 'ONCE_RELIEVED']) &&
-        data.status in ['PRE', 'DUTY', 'POST', 'AM', 'PM', 'OFF', 'AVAILABLE', 'ON_LEAVE'] &&
+        data.status in ['PRE', 'DUTY', 'POST', 'AM', 'PM', 'OFF', 'AVAILABLE', 'ON_LEAVE', 'LEAVE'] &&
         data.source in ['auto', 'manual'] &&
         optBool(data, 'confirmed');
     }

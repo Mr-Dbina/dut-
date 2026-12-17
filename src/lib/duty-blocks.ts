@@ -2,7 +2,7 @@
 // A legacy profile (single rotation, no blocks) reads as one block, so old accounts work unchanged.
 import { addDays, addMonths, addYears, differenceInCalendarDays, format, parseISO, subDays } from 'date-fns';
 
-import type { DayStatus, Profile } from './schedule.ts';
+import type { DayDoc, DayStatus, Profile } from './schedule.ts';
 import { expandCycle, type Cycle, type Shift, type WeekendMode } from './rotation.ts';
 
 export type DutyBlock = {
@@ -48,9 +48,9 @@ export function durationFromDates(startDate: string, endDate: string): number {
   return differenceInCalendarDays(parseISO(endDate), parseISO(startDate)) + 1;
 }
 
-// Legacy profile → the one block it already describes.
+// Legacy profile → the one block it already describes. An explicit empty list means no duty.
 export function normalizeBlocks(profile: Profile): DutyBlock[] {
-  if (profile.blocks && profile.blocks.length > 0) {
+  if (profile.blocks) {
     return [...profile.blocks].sort((a, b) => a.startDate.localeCompare(b.startDate));
   }
   return [
@@ -97,6 +97,39 @@ export function upsertBlock(blocks: DutyBlock[], next: DutyBlock): DutyBlock[] {
   return truncateForNewBlock(blocks, next).concat(next).sort((a, b) => a.startDate.localeCompare(b.startDate));
 }
 
+// Every date from `startDate` through the block's end (clamped to its start), or [] if past the end.
+export function blockDatesFrom(block: DutyBlock, startDate: string): string[] {
+  const from = startDate < block.startDate ? block.startDate : startDate;
+  if (from > block.endDate) return [];
+  const total = differenceInCalendarDays(parseISO(block.endDate), parseISO(from)) + 1;
+  const start = parseISO(from);
+  return Array.from({ length: total }, (_, i) => format(addDays(start, i), 'yyyy-MM-dd'));
+}
+
+// Dates to clear for a "clear from this date forward" edit: selected date through the block end.
+export function clearForwardDates(block: DutyBlock, startDate: string): string[] {
+  return blockDatesFrom(block, startDate);
+}
+
+// Auto day docs left behind by a deleted block: only its own range, only when no remaining block covers the date.
+// Manual overrides and other blocks' history are never returned.
+export function autoDaysToDrop(
+  days: { date: string; day: DayDoc }[],
+  removed: DutyBlock,
+  remaining: DutyBlock[],
+): string[] {
+  return days
+    .filter((d) => d.day.source === 'auto' && d.date >= removed.startDate && d.date <= removed.endDate)
+    .filter((d) => !blockForDate(remaining, d.date))
+    .map((d) => d.date);
+}
+
+// Day entries with the given dates removed (cleared statuses).
+export function withoutDates<T extends { date: string }>(days: T[], dates: string[]): T[] {
+  const drop = new Set(dates);
+  return days.filter((d) => !drop.has(d.date));
+}
+
 // Shifts the rotation sequence so `startDate` gets `status`, through the end of the block.
 // Dates before `startDate` are never returned, so past days stay as they were.
 export function shiftCycleForward(
@@ -107,12 +140,10 @@ export function shiftCycleForward(
   const seq: DayStatus[] =
     status === 'AM' || status === 'PM' ? ['AM', 'PM'] : expandCycle(block.cycle);
   const index = seq.indexOf(status);
-  if (index < 0 || startDate > block.endDate) return [];
+  if (index < 0) return [];
 
-  const total = differenceInCalendarDays(parseISO(block.endDate), parseISO(startDate)) + 1;
-  const start = parseISO(startDate);
-  return Array.from({ length: total }, (_, i) => ({
-    date: format(addDays(start, i), 'yyyy-MM-dd'),
+  return blockDatesFrom(block, startDate).map((date, i) => ({
+    date,
     status: seq[(index + i) % seq.length],
   }));
 }

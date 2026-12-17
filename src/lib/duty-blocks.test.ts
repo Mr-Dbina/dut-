@@ -5,13 +5,16 @@ import { test } from 'node:test';
 
 import { manualDay } from './day-status.ts';
 import {
+  autoDaysToDrop,
   blockForDate,
+  clearForwardDates,
   durationLabel,
   endDateFromDuration,
   normalizeBlocks,
   shiftCycleForward,
   truncateForNewBlock,
   upsertBlock,
+  withoutDates,
   type DutyBlock,
 } from './duty-blocks.ts';
 import type { Profile } from './schedule.ts';
@@ -106,4 +109,54 @@ test('this day only override is a manual doc and does not shift other days', () 
   const day = manualDay('LEAVE');
   assert.deepEqual(day, { status: 'LEAVE', source: 'manual' });
   assert.equal(shiftCycleForward(block(), '2026-12-18', 'DUTY').length > 1, true);
+});
+
+test('clear single day removes only that date entry', () => {
+  const days = [
+    { date: '2026-12-17', day: manualDay('DUTY') },
+    { date: '2026-12-18', day: manualDay('LEAVE') },
+    { date: '2026-12-19', day: manualDay('POST') },
+  ];
+  assert.deepEqual(withoutDates(days, ['2026-12-18']).map((d) => d.date), ['2026-12-17', '2026-12-19']);
+});
+
+test('clear from this date forward covers selected date through the block end only', () => {
+  const b = block({ startDate: '2026-12-01', endDate: '2026-12-31' });
+  const dates = clearForwardDates(b, '2026-12-29');
+  assert.deepEqual(dates, ['2026-12-29', '2026-12-30', '2026-12-31']);
+  assert.equal(clearForwardDates(b, '2026-11-20')[0], '2026-12-01');
+  assert.deepEqual(clearForwardDates(b, '2027-01-01'), []);
+});
+
+test('deleting a duty block drops only its uncovered auto days, preserving manual and other history', () => {
+  const removed = block({ id: 'a', startDate: '2026-12-01', endDate: '2026-12-10' });
+  const other = block({ id: 'b', startDate: '2026-12-08', endDate: '2026-12-20' });
+  const days = [
+    { date: '2026-12-02', day: { status: 'DUTY' as const, source: 'auto' as const } }, // uncovered auto -> drop
+    { date: '2026-12-05', day: { status: 'DUTY' as const, source: 'manual' as const } }, // manual -> keep
+    { date: '2026-12-09', day: { status: 'DUTY' as const, source: 'auto' as const } }, // covered by other -> keep
+    { date: '2026-12-15', day: { status: 'DUTY' as const, source: 'auto' as const } }, // outside removed -> keep
+  ];
+  assert.deepEqual(autoDaysToDrop(days, removed, [other]), ['2026-12-02']);
+  assert.deepEqual(withoutDates(days, autoDaysToDrop(days, removed, [other])).map((d) => d.date), [
+    '2026-12-05',
+    '2026-12-09',
+    '2026-12-15',
+  ]);
+});
+
+test('explicit empty blocks list means no duty (after deleting the last block)', () => {
+  const empty: Profile = {
+    position: 'Resident',
+    departmentCode: 'IM',
+    timezone: 'Asia/Manila',
+    reminderTime: '23:55',
+    rotationEnd: '2026-12-31',
+    weekendMode: 'continuous',
+    cycle: Q3,
+    anchorDate: '2026-12-16',
+    anchorIndex: 2,
+    blocks: [],
+  };
+  assert.deepEqual(normalizeBlocks(empty), []);
 });

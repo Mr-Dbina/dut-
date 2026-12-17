@@ -2,8 +2,8 @@
 import { format } from 'date-fns';
 
 import { DEPARTMENTS } from './departments.ts';
-import { activeBlock, type DutyBlock } from './duty-blocks.ts';
-import { collection, db, doc, getDoc, getDocs, setDoc, updateDoc, writeBatch } from './firebase';
+import { activeBlock, autoDaysToDrop, type DutyBlock } from './duty-blocks.ts';
+import { collection, db, deleteDoc, doc, getDoc, getDocs, setDoc, updateDoc, writeBatch } from './firebase';
 import { isPhHoliday } from './holidays-ph.ts';
 import { generateDays, generateShifts, type Cycle, type Modifier, type Shift, type WeekendMode } from './rotation.ts';
 import type { StatusColorOverrides } from './status-colors.ts';
@@ -171,6 +171,56 @@ export async function setDayStatuses(uid: string, entries: { date: string; day: 
     for (const e of entries.slice(i, i + BATCH_LIMIT)) {
       batch.set(doc(db, 'users', uid, 'days', e.date), e.day);
     }
+    await batch.commit();
+  }
+}
+
+// Deletes one day's doc so that date renders empty (no shift dot or badge).
+export async function clearDayStatus(uid: string, date: string): Promise<void> {
+  await deleteDoc(doc(db, 'users', uid, 'days', date));
+}
+
+// Deletes day docs for a list of dates (clear from this date forward).
+export async function clearDayStatuses(uid: string, dates: string[]): Promise<void> {
+  for (let i = 0; i < dates.length; i += BATCH_LIMIT) {
+    const batch = writeBatch(db);
+    for (const date of dates.slice(i, i + BATCH_LIMIT)) {
+      batch.delete(doc(db, 'users', uid, 'days', date));
+    }
+    await batch.commit();
+  }
+}
+
+// Removes a duty block from the profile and drops only the auto days it generated
+// that no remaining block covers. Manual overrides and other blocks' history stay.
+export async function deleteDutyBlock(
+  uid: string,
+  remaining: DutyBlock[],
+  removed: DutyBlock,
+  base: Profile,
+): Promise<void> {
+  const existing = await loadDays(uid);
+  const stale = autoDaysToDrop(existing, removed, remaining);
+  const active = activeBlock(remaining, format(new Date(), 'yyyy-MM-dd')) ?? remaining[remaining.length - 1];
+
+  const profile: Profile = { ...base, blocks: remaining };
+  delete profile.anchorShift;
+  if (active) {
+    profile.departmentCode = active.departmentCode;
+    profile.rotationEnd = active.endDate;
+    profile.weekendMode = active.weekendMode;
+    profile.cycle = active.cycle;
+    profile.anchorDate = active.anchorDate;
+    profile.anchorIndex = active.anchorIndex;
+    if (active.anchorShift) profile.anchorShift = active.anchorShift;
+  }
+
+  type Op = (b: ReturnType<typeof writeBatch>) => void;
+  const ops: Op[] = [(b) => b.set(doc(db, 'users', uid), profile)];
+  for (const date of stale) ops.push((b) => b.delete(doc(db, 'users', uid, 'days', date)));
+  for (let i = 0; i < ops.length; i += BATCH_LIMIT) {
+    const batch = writeBatch(db);
+    ops.slice(i, i + BATCH_LIMIT).forEach((op) => op(batch));
     await batch.commit();
   }
 }

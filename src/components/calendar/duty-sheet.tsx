@@ -2,7 +2,7 @@
 // Saving a new department starts a dated block; the previous block is truncated, history stays.
 import { addDays, format, parseISO } from 'date-fns';
 import { useMemo, useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -24,6 +24,7 @@ type Props = {
   saving?: boolean;
   onClose: () => void;
   onSave: (block: DutyBlock) => Promise<void> | void;
+  onDelete: (block: DutyBlock) => Promise<void> | void;
 };
 
 const CYCLES: { label: string; cycle: Cycle }[] = [
@@ -31,7 +32,7 @@ const CYCLES: { label: string; cycle: Cycle }[] = [
   { label: 'Every 4 days', cycle: { pre: 2, duty: 1, post: 1 } },
 ];
 
-export function DutySheet({ visible, block, today, saving, onClose, onSave }: Props) {
+export function DutySheet({ visible, block, today, saving, onClose, onSave, onDelete }: Props) {
   const insets = useSafeAreaInsets();
   const theme = useCalendarTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
@@ -61,6 +62,18 @@ export function DutySheet({ visible, block, today, saving, onClose, onSave }: Pr
       anchorIndex: 0,
       ...(dept.shiftMode ? { anchorShift: block?.anchorShift ?? ('AM' as const) } : {}),
     });
+  };
+
+  const confirmDelete = () => {
+    if (!block || saving) return;
+    Alert.alert(
+      'Delete Duty Block?',
+      'This removes the block and its auto-generated days. Manual overrides and other blocks stay.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Delete', style: 'destructive', onPress: () => void onDelete(block) },
+      ],
+    );
   };
 
   return (
@@ -168,6 +181,20 @@ export function DutySheet({ visible, block, today, saving, onClose, onSave }: Pr
                 {saving ? 'Saving…' : editing ? 'Save Duty' : 'Add Duty'}
               </Text>
             </Pressable>
+
+            {editing && block && (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ disabled: saving }}
+                accessibilityLabel="Delete duty block"
+                disabled={saving}
+                onPress={confirmDelete}
+                style={({ pressed }) => [styles.deleteButton, saving && styles.saveDisabled, pressed && styles.pressed]}>
+                <Text allowFontScaling={false} style={styles.deleteText}>
+                  Delete Duty Block
+                </Text>
+              </Pressable>
+            )}
           </ScrollView>
         </Animated.View>
       </View>
@@ -230,6 +257,17 @@ function makeStyles(theme: CalendarPalette) {
     },
     saveDisabled: { opacity: 0.35 },
     saveText: { color: theme.canvas, fontSize: 16, fontWeight: '800' },
+    deleteButton: {
+      minHeight: TOUCH,
+      marginTop: 2,
+      borderRadius: 14,
+      backgroundColor: theme.elevated,
+      borderWidth: 1,
+      borderColor: theme.glassBorder,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    deleteText: { color: theme.today, fontSize: 15, fontWeight: '700' },
     pressed: { opacity: 0.6 },
   });
 }

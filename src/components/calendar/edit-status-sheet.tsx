@@ -24,9 +24,10 @@ type Props = {
   saving?: boolean;
   onClose: () => void;
   onApply: (status: DayStatus, scope: EditScope) => Promise<void> | void;
+  onClear: (scope: EditScope) => Promise<void> | void;
 };
 
-export function EditStatusSheet({ visible, date, current, options, saving, onClose, onApply }: Props) {
+export function EditStatusSheet({ visible, date, current, options, saving, onClose, onApply, onClear }: Props) {
   const insets = useSafeAreaInsets();
   const theme = useCalendarTheme();
   const colors = useStatusColors();
@@ -137,6 +138,22 @@ export function EditStatusSheet({ visible, date, current, options, saving, onClo
 
             <Pressable
               accessibilityRole="button"
+              accessibilityState={{ disabled: saving }}
+              accessibilityLabel={scope === 'day' ? 'Clear this day status' : 'Clear status from this date forward'}
+              disabled={saving}
+              onPress={() => onClear(scope)}
+              style={({ pressed }) => [
+                styles.clearButton,
+                saving && styles.applyDisabled,
+                pressed && styles.pressed,
+              ]}>
+              <Text allowFontScaling={false} style={styles.clearText}>
+                {scope === 'day' ? 'Clear status' : 'Clear from this date forward'}
+              </Text>
+            </Pressable>
+
+            <Pressable
+              accessibilityRole="button"
               accessibilityState={{ disabled: !status || saving }}
               accessibilityLabel="Apply status"
               disabled={!status || saving}
@@ -218,9 +235,20 @@ function makeStyles(theme: CalendarPalette) {
     },
     radioOn: { borderColor: theme.today },
     radioDot: { width: 12, height: 12, borderRadius: 999 },
-    applyButton: {
+    clearButton: {
       minHeight: TOUCH,
       marginTop: 18,
+      borderRadius: 14,
+      backgroundColor: theme.elevated,
+      borderWidth: 1,
+      borderColor: theme.glassBorder,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    clearText: { color: theme.today, fontSize: 16, fontWeight: '700' },
+    applyButton: {
+      minHeight: TOUCH,
+      marginTop: 10,
       borderRadius: 14,
       backgroundColor: theme.label,
       alignItems: 'center',
