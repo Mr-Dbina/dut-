@@ -391,8 +391,10 @@ function makeStyles(theme: CalendarPalette) {
     sheet: {
       maxHeight: '86%',
       backgroundColor: theme.card,
-      borderTopLeftRadius: 22,
-      borderTopRightRadius: 22,
+      borderTopLeftRadius: 26,
+      borderTopRightRadius: 26,
+      borderWidth: 1,
+      borderColor: theme.glassBorder,
       paddingHorizontal: 16,
       paddingTop: 12,
     },
@@ -409,7 +411,13 @@ function makeStyles(theme: CalendarPalette) {
       paddingTop: 16,
       paddingBottom: 6,
     },
-    group: { backgroundColor: theme.elevated, borderRadius: 14, overflow: 'hidden' },
+    group: {
+      backgroundColor: theme.elevated,
+      borderRadius: 18,
+      borderWidth: 1,
+      borderColor: theme.glassBorder,
+      overflow: 'hidden',
+    },
     row: {
       minHeight: 52,
       paddingHorizontal: 12,

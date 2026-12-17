@@ -1,5 +1,5 @@
 // Shared floating pills, icon clusters and status badges.
-import { Children, Fragment, type ReactNode, useMemo } from 'react';
+import { Children, Fragment, memo, type ReactNode, useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import type { CalendarPalette } from '@/constants/calendar';
@@ -17,7 +17,7 @@ type PillProps = {
 };
 
 // Floating pill with a 44px touch target; shared by header buttons and the bottom bar.
-export function Pill({ children, onPress, accessibilityLabel, disabled, style }: PillProps) {
+export const Pill = memo(function Pill({ children, onPress, accessibilityLabel, disabled, style }: PillProps) {
   const theme = useCalendarTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   return (
@@ -31,10 +31,16 @@ export function Pill({ children, onPress, accessibilityLabel, disabled, style }:
       {children}
     </Pressable>
   );
-}
+});
 
-// One pill holding several icon buttons, hairlines between them (Apple Calendar top-right).
-export function PillCluster({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
+// One glass pill holding several icon buttons, hairlines between them (Apple Calendar top-right).
+export const PillCluster = memo(function PillCluster({
+  children,
+  style,
+}: {
+  children: ReactNode;
+  style?: StyleProp<ViewStyle>;
+}) {
   const theme = useCalendarTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const items = Children.toArray(children);
@@ -48,9 +54,9 @@ export function PillCluster({ children, style }: { children: ReactNode; style?: 
       ))}
     </View>
   );
-}
+});
 
-export function ClusterButton({
+export const ClusterButton = memo(function ClusterButton({
   children,
   onPress,
   accessibilityLabel,
@@ -71,10 +77,10 @@ export function ClusterButton({
       {children}
     </Pressable>
   );
-}
+});
 
 // Filled status chip: label + color, text picked for contrast on the fill.
-export function Badge({ label, color, small }: { label: string; color: string; small?: boolean }) {
+export const Badge = memo(function Badge({ label, color, small }: { label: string; color: string; small?: boolean }) {
   const theme = useCalendarTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const text = readableOn(color) ?? theme.label;
@@ -88,11 +94,11 @@ export function Badge({ label, color, small }: { label: string; color: string; s
       </Text>
     </View>
   );
-}
+});
 
-export function Dot({ color, size = 6 }: { color: string; size?: number }) {
+export const Dot = memo(function Dot({ color, size = 6 }: { color: string; size?: number }) {
   return <View style={{ width: size, height: size, borderRadius: 999, backgroundColor: color }} />;
-}
+});
 
 function makeStyles(theme: CalendarPalette) {
   return StyleSheet.create({
@@ -101,7 +107,9 @@ function makeStyles(theme: CalendarPalette) {
       minWidth: TOUCH,
       paddingHorizontal: 14,
       borderRadius: 999,
-      backgroundColor: theme.card,
+      backgroundColor: theme.glass,
+      borderWidth: 1,
+      borderColor: theme.glassBorder,
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'center',
@@ -111,7 +119,9 @@ function makeStyles(theme: CalendarPalette) {
       flexDirection: 'row',
       alignItems: 'center',
       borderRadius: 999,
-      backgroundColor: theme.card,
+      backgroundColor: theme.glass,
+      borderWidth: 1,
+      borderColor: theme.glassBorder,
       overflow: 'hidden',
     },
     clusterDivider: { width: StyleSheet.hairlineWidth, alignSelf: 'stretch', backgroundColor: theme.separator },

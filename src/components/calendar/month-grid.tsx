@@ -1,8 +1,7 @@
 // One month grid rendered for any of the four view modes.
 // List and Compact show dots, Stacked shows bars, Details shows labeled pills.
-import { useEffect, useMemo } from 'react';
+import { memo, useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 
 import { SHIFT_COLORS, type CalendarPalette } from '@/constants/calendar';
 import { useCalendarTheme } from '@/hooks/use-calendar-theme';
@@ -11,7 +10,6 @@ import {
   dayIndicators,
   monthCells,
   WEEKDAY_INITIALS,
-  type DayIndicators,
   type Layers,
   type MonthCell,
   type ViewMode,
@@ -27,6 +25,9 @@ export const ROW_HEIGHT: Record<ViewMode, number> = {
   details: 88,
 };
 
+// Stable empty list so memoized cells do not re-render when a day has no events.
+const NO_EVENTS: DayEvent[] = [];
+
 type Props = {
   month: Date;
   mode: ViewMode;
@@ -39,11 +40,12 @@ type Props = {
   showWeekdays?: boolean;
 };
 
-function DayCell({
+const DayCell = memo(function DayCell({
   cell,
   mode,
   day,
-  indicators,
+  events,
+  layers,
   isToday,
   isSelected,
   styles,
@@ -53,7 +55,8 @@ function DayCell({
   cell: MonthCell;
   mode: ViewMode;
   day?: DayDoc;
-  indicators: DayIndicators;
+  events: DayEvent[];
+  layers: Layers;
   isToday: boolean;
   isSelected: boolean;
   styles: ReturnType<typeof makeStyles>;
@@ -61,11 +64,10 @@ function DayCell({
   onSelect: (date: string) => void;
 }) {
   const detailed = mode === 'details';
-  const scale = useSharedValue(1);
-  useEffect(() => {
-    scale.value = withSpring(isSelected ? 1.08 : 1, { damping: 16, stiffness: 240 });
-  }, [isSelected, scale]);
-  const circleAnim = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
+  const indicators = useMemo(
+    () => dayIndicators({ status: day?.status, events, layers }),
+    [day?.status, events, layers],
+  );
   const circle = isToday ? theme.today : isSelected ? theme.elevated : null;
   const label = `${cell.date}${day ? `, ${day.status}` : ''}${indicators.dots.length ? `, ${indicators.dots.length} markers` : ''}`;
   return (
@@ -75,12 +77,12 @@ function DayCell({
       accessibilityState={{ selected: isSelected }}
       onPress={() => onSelect(cell.date)}
       style={({ pressed }) => [styles.cell, { height: ROW_HEIGHT[mode] }, pressed && styles.cellPressed]}>
-      <Animated.View
+      <View
         style={[
           styles.circle,
           circle ? { backgroundColor: circle } : null,
           isSelected && !isToday ? styles.selectedRing : null,
-          circleAnim,
+          isSelected ? styles.circleSelected : null,
         ]}>
         <Text
           allowFontScaling={false}
@@ -92,7 +94,7 @@ function DayCell({
           ]}>
           {cell.dayOfMonth}
         </Text>
-      </Animated.View>
+      </View>
 
       {mode === 'list' || mode === 'compact' ? (
         <View style={styles.dots}>
@@ -127,9 +129,9 @@ function DayCell({
       ) : null}
     </Pressable>
   );
-}
+});
 
-export function MonthGrid({
+export const MonthGrid = memo(function MonthGrid({
   month,
   mode,
   daysByDate,
@@ -156,29 +158,25 @@ export function MonthGrid({
         </View>
       )}
       <View style={styles.grid}>
-        {cells.map((cell) => {
-          const day = daysByDate.get(cell.date);
-          const events = eventsByDate.get(cell.date) ?? [];
-          const indicators = dayIndicators({ status: day?.status, events, layers });
-          return (
-            <DayCell
-              key={cell.date}
-              cell={cell}
-              mode={mode}
-              day={day}
-              indicators={indicators}
-              isToday={cell.date === today}
-              isSelected={cell.date === selected}
-              styles={styles}
-              theme={theme}
-              onSelect={onSelect}
-            />
-          );
-        })}
+        {cells.map((cell) => (
+          <DayCell
+            key={cell.date}
+            cell={cell}
+            mode={mode}
+            day={daysByDate.get(cell.date)}
+            events={eventsByDate.get(cell.date) ?? NO_EVENTS}
+            layers={layers}
+            isToday={cell.date === today}
+            isSelected={cell.date === selected}
+            styles={styles}
+            theme={theme}
+            onSelect={onSelect}
+          />
+        ))}
       </View>
     </View>
   );
-}
+});
 
 // The shift color used by the List mode day panel badge.
 export { SHIFT_COLORS };
@@ -198,6 +196,7 @@ function makeStyles(theme: CalendarPalette) {
     cell: { flexBasis: '14.2857%', alignItems: 'center', paddingTop: 3, gap: 3 },
     cellPressed: { opacity: 0.6 },
     circle: { width: 32, height: 32, borderRadius: 999, alignItems: 'center', justifyContent: 'center' },
+    circleSelected: { transform: [{ scale: 1.08 }] },
     selectedRing: { borderWidth: 1.5, borderColor: theme.labelTertiary },
     dayNumber: { color: theme.label, fontSize: 16, fontWeight: '500' },
     dayNumberSmall: { fontSize: 15 },

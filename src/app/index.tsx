@@ -1,10 +1,10 @@
 // Apple Calendar-style calendar screen: List, Compact, Stacked, Details + Year overview.
-import { addMonths, format, parseISO, startOfMonth } from 'date-fns';
+import { addDays, addMonths, format, parseISO, startOfMonth } from 'date-fns';
 import { StatusBar } from 'expo-status-bar';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
-import { PanResponder, ScrollView, StyleSheet, Text, useColorScheme, View } from 'react-native';
-import Animated, { FadeIn, FadeInDown, FadeInUp, LinearTransition } from 'react-native-reanimated';
+import { ScrollView, StyleSheet, Text, useColorScheme, View } from 'react-native';
+import Animated, { FadeIn } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { BottomBar } from '@/components/calendar/bottom-bar';
@@ -18,6 +18,7 @@ import { YearOverview } from '@/components/calendar/year-overview';
 import type { CalendarPalette } from '@/constants/calendar';
 import { statusOptions } from '@/constants/status';
 import { useCalendarTheme } from '@/hooks/use-calendar-theme';
+import { useHorizontalSwipe } from '@/hooks/use-horizontal-swipe';
 import { autoDayFor, manualDay } from '@/lib/day-status';
 import { DEPARTMENTS } from '@/lib/departments';
 import { groupEventsByDate, type DayEvent, type EventDraft } from '@/lib/event-plan';
@@ -42,7 +43,6 @@ export default function HomeScreen() {
   const [layers, setLayers] = useState<Layers>(DEFAULT_LAYERS);
   const [yearView, setYearView] = useState(false);
   const [overviewYear, setOverviewYear] = useState(() => new Date().getFullYear());
-  const [monthDir, setMonthDir] = useState(1);
   const [menuOpen, setMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [layersOpen, setLayersOpen] = useState(false);
@@ -80,7 +80,6 @@ export default function HomeScreen() {
 
   const goToday = useCallback(() => {
     const now = new Date();
-    setMonthDir(1);
     setMonth(startOfMonth(now));
     setSelectedDate(format(now, 'yyyy-MM-dd'));
     setYearView(false);
@@ -88,7 +87,6 @@ export default function HomeScreen() {
 
   const changeMonth = useCallback(
     (delta: number) => {
-      setMonthDir(delta);
       const next = addMonths(month, delta);
       setMonth(next);
       const selected = parseISO(selectedDate);
@@ -99,18 +97,27 @@ export default function HomeScreen() {
     [month, selectedDate],
   );
 
-  const panResponder = useMemo(
-    () =>
-      PanResponder.create({
-        onMoveShouldSetPanResponderCapture: (_, g) =>
-          Math.abs(g.dy) > 18 && Math.abs(g.dy) > Math.abs(g.dx) * 1.4,
-        onPanResponderRelease: (_, g) => {
-          if (g.dy < -48) changeMonth(1);
-          else if (g.dy > 48) changeMonth(-1);
-        },
-      }),
-    [changeMonth],
+  const prevMonth = useCallback(() => changeMonth(-1), [changeMonth]);
+  const nextMonth = useCallback(() => changeMonth(1), [changeMonth]);
+
+  // Swipe on the month grid steps whole months; swipe on the day panel steps single days.
+  const swipeMonth = useHorizontalSwipe({ onSwipeLeft: nextMonth, onSwipeRight: prevMonth });
+
+  const stepDay = useCallback(
+    (delta: number) => {
+      const next = addDays(parseISO(selectedDate), delta);
+      setSelectedDate(format(next, 'yyyy-MM-dd'));
+      setMonth(startOfMonth(next));
+    },
+    [selectedDate],
   );
+
+  const prevDay = useCallback(() => stepDay(-1), [stepDay]);
+  const nextDay = useCallback(() => stepDay(1), [stepDay]);
+
+  const stepYear = useCallback((delta: number) => setOverviewYear((y) => y + delta), []);
+  const prevYear = useCallback(() => stepYear(-1), [stepYear]);
+  const nextYear = useCallback(() => stepYear(1), [stepYear]);
 
   // Writes one day, updates the grid, and reschedules reminders. Reminders are a no-op on web.
   const saveShift = useCallback(
@@ -133,9 +140,9 @@ export default function HomeScreen() {
     [user, profile],
   );
 
-  const useRotation = () => {
+  const applyRotation = useCallback(() => {
     saveShift(selectedDate, profile ? autoDayFor(profile, selectedDate) : { status: 'OFF', source: 'auto' });
-  };
+  }, [saveShift, selectedDate, profile]);
 
   const handleSaveEvent = async (date: string, draft: EventDraft) => {
     if (!user || !eventSheet) return;
@@ -174,10 +181,47 @@ export default function HomeScreen() {
     }
   };
 
-  const openYearView = () => {
+  const openYearView = useCallback(() => {
     if (!yearView) setOverviewYear(month.getFullYear());
     setYearView((v) => !v);
-  };
+  }, [yearView, month]);
+
+  const openSearch = useCallback(() => setSearchOpen(true), []);
+  const openNewEvent = useCallback(() => setEventSheet({ date: selectedDate, event: null }), [selectedDate]);
+  const overrideShift = useCallback(
+    (status: Parameters<typeof manualDay>[0]) => saveShift(selectedDate, manualDay(status)),
+    [saveShift, selectedDate],
+  );
+  const editEvent = useCallback(
+    (event: DayEvent) => setEventSheet({ date: format(event.startsAt, 'yyyy-MM-dd'), event }),
+    [],
+  );
+  const deleteEventFromPanel = useCallback(
+    (event: DayEvent) => {
+      removeEvent(event).catch(() => {});
+    },
+    [removeEvent],
+  );
+  const selectMonth = useCallback(
+    (index: number) => {
+      const next = new Date(overviewYear, index, 1);
+      setMonth(next);
+      setSelectedDate(format(next, 'yyyy-MM-dd'));
+      setYearView(false);
+    },
+    [overviewYear],
+  );
+  const openLayers = useCallback(() => setLayersOpen(true), []);
+  const openUpcoming = useCallback(() => setUpcomingOpen(true), []);
+  const closeLayers = useCallback(() => setLayersOpen(false), []);
+  const closeUpcoming = useCallback(() => setUpcomingOpen(false), []);
+  const pickFromUpcoming = useCallback(
+    (date: string) => {
+      setUpcomingOpen(false);
+      jumpToDate(date);
+    },
+    [jumpToDate],
+  );
 
   const monthKey = `${month.getFullYear()}-${month.getMonth()}`;
 
@@ -193,8 +237,8 @@ export default function HomeScreen() {
           onMenuOpenChange={setMenuOpen}
           onYearPress={openYearView}
           onModeChange={setViewMode}
-          onSearch={() => setSearchOpen(true)}
-          onAdd={() => setEventSheet({ date: selectedDate, event: null })}
+          onSearch={openSearch}
+          onAdd={openNewEvent}
         />
 
         {error && (
@@ -203,41 +247,35 @@ export default function HomeScreen() {
           </Text>
         )}
 
-        <Animated.View layout={LinearTransition.duration(220)} style={styles.body}>
+        <Animated.View style={styles.body}>
           {yearView ? (
-            <Animated.View key={`year-${overviewYear}`} entering={FadeIn.duration(220)} style={styles.flex}>
+            <Animated.View key={`year-${overviewYear}`} entering={FadeIn.duration(140)} style={styles.flex}>
               <YearOverview
                 year={overviewYear}
                 today={today}
                 todayMonth={new Date().getMonth()}
                 daysByDate={daysByDate}
                 layers={layers}
-                onPrevYear={() => setOverviewYear((y) => y - 1)}
-                onNextYear={() => setOverviewYear((y) => y + 1)}
-                onSelectMonth={(index) => {
-                  const next = new Date(overviewYear, index, 1);
-                  setMonthDir(1);
-                  setMonth(next);
-                  setSelectedDate(format(next, 'yyyy-MM-dd'));
-                  setYearView(false);
-                }}
+                onPrevYear={prevYear}
+                onNextYear={nextYear}
+                onSelectMonth={selectMonth}
               />
             </Animated.View>
           ) : viewMode === 'list' ? (
-            <Animated.View key="list-view" entering={FadeIn.duration(200)} style={styles.flex}>
+            <Animated.View key="list-view" entering={FadeIn.duration(140)} style={styles.flex}>
               <ScrollView contentContainerStyle={styles.listContent} showsVerticalScrollIndicator={false}>
                 <Animated.Text
                   key={`month-title-${monthKey}`}
-                  entering={monthDir > 0 ? FadeInDown.duration(200) : FadeInUp.duration(200)}
+                  entering={FadeIn.duration(140)}
                   allowFontScaling={false}
                   style={styles.monthTitle}>
-                  {format(month, 'MMMM')}
+                  {format(month, 'MMMM yyyy')}
                 </Animated.Text>
                 <Animated.View
                   key={`month-grid-${monthKey}`}
-                  entering={monthDir > 0 ? FadeInDown.duration(220) : FadeInUp.duration(220)}
+                  entering={FadeIn.duration(140)}
                   style={styles.monthWrap}
-                  {...panResponder.panHandlers}>
+                  {...swipeMonth}>
                   <MonthGrid
                     month={month}
                     mode="list"
@@ -256,13 +294,13 @@ export default function HomeScreen() {
                   events={selectedEvents}
                   options={options}
                   saving={savingShift}
-                  onOverride={(status) => saveShift(selectedDate, manualDay(status))}
-                  onUseRotation={useRotation}
-                  onEditEvent={(event) => setEventSheet({ date: format(event.startsAt, 'yyyy-MM-dd'), event })}
-                  onDeleteEvent={(event) => {
-                    removeEvent(event).catch(() => {});
-                  }}
-                  onAddEvent={() => setEventSheet({ date: selectedDate, event: null })}
+                  onOverride={overrideShift}
+                  onUseRotation={applyRotation}
+                  onEditEvent={editEvent}
+                  onDeleteEvent={deleteEventFromPanel}
+                  onAddEvent={openNewEvent}
+                  onPrevDay={prevDay}
+                  onNextDay={nextDay}
                 />
               </ScrollView>
             </Animated.View>
@@ -277,15 +315,13 @@ export default function HomeScreen() {
               today={today}
               layers={layers}
               onSelect={setSelectedDate}
+              onPrevMonth={prevMonth}
+              onNextMonth={nextMonth}
             />
           )}
         </Animated.View>
 
-        <BottomBar
-          onToday={goToday}
-          onLayers={() => setLayersOpen(true)}
-          onUpcoming={() => setUpcomingOpen(true)}
-        />
+        <BottomBar onToday={goToday} onLayers={openLayers} onUpcoming={openUpcoming} />
       </SafeAreaView>
 
       <LayersSheet
@@ -296,7 +332,7 @@ export default function HomeScreen() {
         deptName={dept?.name}
         shiftMode={dept?.shiftMode}
         onLayersChange={setLayers}
-        onClose={() => setLayersOpen(false)}
+        onClose={closeLayers}
         onEditRotation={() => {
           setLayersOpen(false);
           router.push('/onboarding');
@@ -321,11 +357,8 @@ export default function HomeScreen() {
         days={days}
         eventsByDate={eventsByDate}
         today={today}
-        onClose={() => setUpcomingOpen(false)}
-        onPick={(date) => {
-          setUpcomingOpen(false);
-          jumpToDate(date);
-        }}
+        onClose={closeUpcoming}
+        onPick={pickFromUpcoming}
       />
 
       {eventSheet && (

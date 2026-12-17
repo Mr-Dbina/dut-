@@ -1,12 +1,13 @@
 // Selected Day Panel shown under the month grid in List mode.
 import { format, parseISO } from 'date-fns';
-import { useMemo, useState } from 'react';
+import { memo, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import Animated, { FadeIn, FadeOut, LinearTransition } from 'react-native-reanimated';
+import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 
 import type { CalendarPalette } from '@/constants/calendar';
 import { dayHours, MODIFIER_LABELS, STATUS_COLORS, STATUS_LABELS, STATUS_SHORT_LABELS } from '@/constants/status';
 import { useCalendarTheme } from '@/hooks/use-calendar-theme';
+import { useHorizontalSwipe } from '@/hooks/use-horizontal-swipe';
 import { eventTimeRange } from '@/lib/calendar-view';
 import { readableOn } from '@/lib/color';
 import type { DayEvent } from '@/lib/event-plan';
@@ -26,9 +27,11 @@ type Props = {
   onEditEvent: (event: DayEvent) => void;
   onDeleteEvent: (event: DayEvent) => void;
   onAddEvent: () => void;
+  onPrevDay: () => void;
+  onNextDay: () => void;
 };
 
-export function DayPanel({
+export const DayPanel = memo(function DayPanel({
   date,
   day,
   events,
@@ -39,9 +42,12 @@ export function DayPanel({
   onEditEvent,
   onDeleteEvent,
   onAddEvent,
+  onPrevDay,
+  onNextDay,
 }: Props) {
   const theme = useCalendarTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
+  const swipe = useHorizontalSwipe({ onSwipeLeft: onNextDay, onSwipeRight: onPrevDay });
   const [expandedDate, setExpandedDate] = useState<string | null>(null);
   const expanded = expandedDate === date;
 
@@ -51,7 +57,7 @@ export function DayPanel({
   const toggleExpanded = () => setExpandedDate((open) => (open === date ? null : date));
 
   return (
-    <Animated.View layout={LinearTransition.duration(220)} style={styles.panel}>
+    <Animated.View style={styles.panel} {...swipe}>
       <View style={styles.headerRow}>
         <View style={styles.headerText}>
           <Text allowFontScaling={false} style={styles.dateHeading}>
@@ -99,17 +105,11 @@ export function DayPanel({
           {status ? STATUS_LABELS[status] : 'No shift'}
           {day?.source === 'manual' ? '  \u00b7  Manual override' : ''}
         </Text>
-        <Glyph
-          name="down"
-          color={theme.labelSecondary}
-          size={18}
-          bold
-          style={expanded ? styles.chevronOpen : undefined}
-        />
+        <Glyph name={expanded ? 'up' : 'down'} color={theme.labelSecondary} size={16} bold />
       </Pressable>
 
       {expanded && (
-        <Animated.View entering={FadeIn.duration(180)} exiting={FadeOut.duration(140)}>
+        <Animated.View entering={FadeIn.duration(140)} exiting={FadeOut.duration(110)}>
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
@@ -208,7 +208,7 @@ export function DayPanel({
       )}
     </Animated.View>
   );
-}
+});
 
 function makeStyles(theme: CalendarPalette) {
   return StyleSheet.create({
@@ -222,7 +222,9 @@ function makeStyles(theme: CalendarPalette) {
     strip: {
       minHeight: TOUCH,
       borderRadius: 999,
-      backgroundColor: theme.card,
+      backgroundColor: theme.glass,
+      borderWidth: 1,
+      borderColor: theme.glassBorder,
       paddingHorizontal: 14,
       flexDirection: 'row',
       alignItems: 'center',
@@ -230,15 +232,14 @@ function makeStyles(theme: CalendarPalette) {
     },
     stripDot: { width: 9, height: 9, borderRadius: 999 },
     stripLabel: { flex: 1, color: theme.label, fontSize: 14, fontWeight: '600' },
-    chevronOpen: { transform: [{ rotate: '180deg' }] },
     chips: { gap: 8, paddingVertical: 2, paddingHorizontal: 2 },
     chip: {
       minHeight: TOUCH,
       paddingHorizontal: 14,
       borderRadius: 999,
-      backgroundColor: theme.card,
+      backgroundColor: theme.glass,
       borderWidth: 1,
-      borderColor: 'transparent',
+      borderColor: theme.glassBorder,
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'center',
@@ -251,9 +252,16 @@ function makeStyles(theme: CalendarPalette) {
     sectionLabel: { color: theme.labelSecondary, fontSize: 11, fontWeight: '700', letterSpacing: 0.8, paddingHorizontal: 4 },
     addButton: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: TOUCH, paddingHorizontal: 8 },
     addText: { color: theme.today, fontSize: 14, fontWeight: '600' },
-    empty: { paddingVertical: 22, alignItems: 'center', backgroundColor: theme.card, borderRadius: 14 },
+    empty: { paddingVertical: 22, alignItems: 'center', backgroundColor: theme.card, borderRadius: 20 },
     emptyText: { color: theme.labelSecondary, fontSize: 15, fontWeight: '500' },
-    card: { backgroundColor: theme.card, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 2 },
+    card: {
+      backgroundColor: theme.card,
+      borderRadius: 20,
+      borderWidth: 1,
+      borderColor: theme.glassBorder,
+      paddingHorizontal: 12,
+      paddingVertical: 2,
+    },
     eventRow: { flexDirection: 'row', alignItems: 'center' },
     eventDivider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: theme.separator },
     eventMain: { flex: 1, minHeight: 52, flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8 },

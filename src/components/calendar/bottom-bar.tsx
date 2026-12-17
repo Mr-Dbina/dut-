@@ -1,5 +1,5 @@
 // Floating bottom controls: Today on the left, layers and upcoming on the right.
-import { useMemo } from 'react';
+import { memo, useMemo } from 'react';
 import { StyleSheet, Text } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -16,13 +16,13 @@ type Props = {
   onUpcoming: () => void;
 };
 
-export function BottomBar({ onToday, onLayers, onUpcoming }: Props) {
+export const BottomBar = memo(function BottomBar({ onToday, onLayers, onUpcoming }: Props) {
   const insets = useSafeAreaInsets();
   const theme = useCalendarTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   return (
     <Animated.View
-      entering={FadeInDown.delay(160).duration(260)}
+      entering={FadeInDown.duration(160)}
       pointerEvents="box-none"
       style={[styles.wrap, { bottom: Math.max(insets.bottom, 10) + 6 }]}>
       <Pill onPress={onToday} accessibilityLabel="Jump to today" style={styles.todayPill}>
@@ -40,7 +40,7 @@ export function BottomBar({ onToday, onLayers, onUpcoming }: Props) {
       </PillCluster>
     </Animated.View>
   );
-}
+});
 
 function makeStyles(theme: CalendarPalette) {
   return StyleSheet.create({
@@ -54,12 +54,11 @@ function makeStyles(theme: CalendarPalette) {
     },
     todayPill: {
       paddingHorizontal: 18,
-      backgroundColor: theme.card,
       shadowColor: '#000',
       shadowOpacity: 0.18,
       shadowRadius: 10,
       shadowOffset: { width: 0, height: 4 },
-      elevation: 6,
+      elevation: 4,
     },
     todayText: { color: theme.today, fontSize: 15, fontWeight: '700' },
   });

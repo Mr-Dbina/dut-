@@ -1,15 +1,16 @@
 // 12-month year overview: 3-column mini calendars. Tap a month to zoom into it.
-import { addDays, format, startOfMonth, startOfWeek } from 'date-fns';
-import { useMemo } from 'react';
+import { format } from 'date-fns';
+import { memo, useMemo } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import Animated, { FadeIn, ZoomIn } from 'react-native-reanimated';
+import Animated, { FadeIn } from 'react-native-reanimated';
 
 import { SHIFT_COLORS, type CalendarPalette } from '@/constants/calendar';
 import { useCalendarTheme } from '@/hooks/use-calendar-theme';
-import { monthCells, yearMonths, type Layers } from '@/lib/calendar-view';
+import { useHorizontalSwipe } from '@/hooks/use-horizontal-swipe';
+import { monthCells, WEEKDAY_INITIALS, yearMonths, type Layers } from '@/lib/calendar-view';
 import type { DayDoc } from '@/lib/schedule';
 
-import { Glyph } from './icons';
+import { ChevronIcon } from './icons';
 import { Pill } from './pills';
 
 type Props = {
@@ -23,40 +24,39 @@ type Props = {
   onNextYear: () => void;
 };
 
-function MiniMonth({
-  month,
+const MiniMonth = memo(function MiniMonth({
+  year,
+  monthIndex,
   highlight,
   today,
   daysByDate,
   layers,
-  onPress,
+  onSelectMonth,
 }: {
-  month: Date;
+  year: number;
+  monthIndex: number;
   highlight: boolean;
   today: string;
   daysByDate: Map<string, DayDoc>;
   layers: Layers;
-  onPress: () => void;
+  onSelectMonth: (monthIndex: number) => void;
 }) {
   const theme = useCalendarTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
+  const month = useMemo(() => new Date(year, monthIndex, 1), [year, monthIndex]);
   const cells = useMemo(() => monthCells(month), [month]);
-  const weekdays = useMemo(() => {
-    const start = startOfWeek(startOfMonth(month));
-    return Array.from({ length: 7 }, (_, i) => format(addDays(start, i), 'EEEEE'));
-  }, [month]);
   return (
-    <Animated.View entering={ZoomIn.duration(220)} style={styles.col}>
+    <View style={styles.col}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`${format(month, 'MMMM yyyy')}`}
-        onPress={onPress}
+        onPress={() => onSelectMonth(monthIndex)}
         style={({ pressed }) => [styles.monthCard, pressed && styles.monthPressed]}>
         <Text allowFontScaling={false} style={[styles.monthTitle, highlight && styles.monthTitleToday]}>
           {format(month, 'MMM')}
         </Text>
         <View style={styles.miniRow}>
-          {weekdays.map((w, i) => (
+          {WEEKDAY_INITIALS.map((w, i) => (
             <Text key={i} allowFontScaling={false} style={styles.miniWeekday}>
               {w}
             </Text>
@@ -82,28 +82,29 @@ function MiniMonth({
           })}
         </View>
       </Pressable>
-    </Animated.View>
+    </View>
   );
-}
+});
 
 export function YearOverview({ year, today, todayMonth, daysByDate, layers, onSelectMonth, onPrevYear, onNextYear }: Props) {
   const theme = useCalendarTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
+  const swipe = useHorizontalSwipe({ onSwipeLeft: onNextYear, onSwipeRight: onPrevYear });
   const months = useMemo(() => yearMonths(year), [year]);
   const highlightMonth = year === Number(today.slice(0, 4)) ? todayMonth : -1;
 
   return (
-    <Animated.View entering={FadeIn.duration(200)} style={styles.wrap}>
+    <Animated.View entering={FadeIn.duration(160)} style={styles.wrap} {...swipe}>
       <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
         <View style={styles.yearNav}>
           <Pill accessibilityLabel="Previous year" onPress={onPrevYear} style={styles.navPill}>
-            <Glyph name="left" color={theme.label} size={22} bold />
+            <ChevronIcon direction="left" color={theme.label} size={20} stroke={2.5} />
           </Pill>
           <Text allowFontScaling={false} style={styles.yearLabel}>
             {year}
           </Text>
           <Pill accessibilityLabel="Next year" onPress={onNextYear} style={styles.navPill}>
-            <Glyph name="right" color={theme.label} size={22} bold />
+            <ChevronIcon direction="right" color={theme.label} size={20} stroke={2.5} />
           </Pill>
         </View>
 
@@ -111,12 +112,13 @@ export function YearOverview({ year, today, todayMonth, daysByDate, layers, onSe
           {months.map((m) => (
             <MiniMonth
               key={`${year}-${m.index}`}
-              month={m.date}
+              year={year}
+              monthIndex={m.index}
               highlight={m.index === highlightMonth}
               today={today}
               daysByDate={daysByDate}
               layers={layers}
-              onPress={() => onSelectMonth(m.index)}
+              onSelectMonth={onSelectMonth}
             />
           ))}
         </View>
@@ -134,7 +136,15 @@ function makeStyles(theme: CalendarPalette) {
     yearLabel: { color: theme.label, fontSize: 28, fontWeight: '800', letterSpacing: -0.5 },
     grid: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -4 },
     col: { width: '33.333%', padding: 4 },
-    monthCard: { backgroundColor: theme.card, borderRadius: 14, paddingHorizontal: 4, paddingTop: 6, paddingBottom: 6 },
+    monthCard: {
+      backgroundColor: theme.card,
+      borderRadius: 18,
+      borderWidth: 1,
+      borderColor: theme.glassBorder,
+      paddingHorizontal: 4,
+      paddingTop: 6,
+      paddingBottom: 6,
+    },
     monthPressed: { backgroundColor: theme.elevated },
     monthTitle: { color: theme.label, fontSize: 13, fontWeight: '700', textAlign: 'center', marginBottom: 3 },
     monthTitleToday: { color: theme.today },

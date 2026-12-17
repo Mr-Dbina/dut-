@@ -14,6 +14,8 @@ export type CalendarPalette = {
   event: string; // personal events
   onToday: string;
   pressed: string;
+  glass: string; // translucent floating chrome
+  glassBorder: string; // 1px light-catching hairline on glass
 };
 
 export const CalendarPalettes: { light: CalendarPalette; dark: CalendarPalette } = {
@@ -31,6 +33,8 @@ export const CalendarPalettes: { light: CalendarPalette; dark: CalendarPalette }
     event: '#007AFF',
     onToday: '#FFFFFF',
     pressed: 'rgba(0, 0, 0, 0.06)',
+    glass: 'rgba(242, 242, 247, 0.82)',
+    glassBorder: 'rgba(0, 0, 0, 0.08)',
   },
   dark: {
     canvas: '#000000',
@@ -46,6 +50,8 @@ export const CalendarPalettes: { light: CalendarPalette; dark: CalendarPalette }
     event: '#0A84FF',
     onToday: '#FFFFFF',
     pressed: 'rgba(255, 255, 255, 0.08)',
+    glass: 'rgba(28, 28, 30, 0.78)',
+    glassBorder: 'rgba(255, 255, 255, 0.14)',
   },
 };
 
