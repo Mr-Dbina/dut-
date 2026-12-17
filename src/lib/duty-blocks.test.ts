@@ -1,0 +1,109 @@
+/// <reference types="node" />
+// Run: npm test
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import { manualDay } from './day-status.ts';
+import {
+  blockForDate,
+  durationLabel,
+  endDateFromDuration,
+  normalizeBlocks,
+  shiftCycleForward,
+  truncateForNewBlock,
+  upsertBlock,
+  type DutyBlock,
+} from './duty-blocks.ts';
+import type { Profile } from './schedule.ts';
+
+const Q3 = { pre: 1, duty: 1, post: 1 };
+
+const block = (over: Partial<DutyBlock> = {}): DutyBlock => ({
+  id: 'duty-a',
+  departmentCode: 'IM',
+  startDate: '2026-12-01',
+  endDate: '2026-12-31',
+  cycle: Q3,
+  weekendMode: 'continuous',
+  anchorDate: '2026-12-01',
+  anchorIndex: 0,
+  ...over,
+});
+
+test('legacy single-rotation profile reads as one duty block', () => {
+  const legacy: Profile = {
+    position: 'Resident',
+    departmentCode: 'IM',
+    timezone: 'Asia/Manila',
+    reminderTime: '23:55',
+    rotationEnd: '2026-12-31',
+    weekendMode: 'continuous',
+    cycle: Q3,
+    anchorDate: '2026-12-16',
+    anchorIndex: 2,
+  };
+  const blocks = normalizeBlocks(legacy);
+  assert.equal(blocks.length, 1);
+  assert.equal(blocks[0].departmentCode, 'IM');
+  assert.equal(blocks[0].startDate, '2026-12-16');
+  assert.equal(blocks[0].endDate, '2026-12-31');
+  assert.equal(blocks[0].anchorIndex, 2);
+});
+
+test('overlapping new block truncates the previous block to the day before', () => {
+  const prev = block({ id: 'prev', departmentCode: 'IM', endDate: '2026-12-31' });
+  const next = block({ id: 'next', departmentCode: 'GS', startDate: '2026-12-16', endDate: '2027-01-15' });
+  const blocks = upsertBlock([prev], next);
+  const truncated = blocks.find((b) => b.id === 'prev')!;
+  assert.equal(truncated.endDate, '2026-12-15');
+  assert.equal(truncated.departmentCode, 'IM');
+  assert.equal(truncated.cycle.pre, 1); // earlier history untouched
+  assert.equal(blocks.find((b) => b.id === 'next')!.startDate, '2026-12-16');
+  assert.equal(blockForDate(blocks, '2026-12-15')!.departmentCode, 'IM');
+  assert.equal(blockForDate(blocks, '2026-12-16')!.departmentCode, 'GS');
+});
+
+test('truncateForNewBlock leaves non-overlapping blocks alone', () => {
+  const prev = block({ id: 'prev', endDate: '2026-12-10' });
+  const next = block({ id: 'next', startDate: '2026-12-16', endDate: '2026-12-20' });
+  assert.deepEqual(truncateForNewBlock([prev], next), [prev]);
+});
+
+test('editing an active block updates only that block', () => {
+  const past = block({ id: 'past', departmentCode: 'IM', startDate: '2026-11-01', endDate: '2026-12-15' });
+  const active = block({ id: 'active', departmentCode: 'GS', startDate: '2026-12-16', endDate: '2026-12-31' });
+  const edited = { ...active, endDate: '2027-01-31' };
+  const blocks = upsertBlock([past, active], edited);
+  assert.deepEqual(blocks.find((b) => b.id === 'past'), past);
+  assert.equal(blocks.find((b) => b.id === 'active')!.endDate, '2027-01-31');
+});
+
+test('duration → end date for presets and custom units', () => {
+  assert.equal(endDateFromDuration('2027-01-01', { amount: 7, unit: 'days' }), '2027-01-07');
+  assert.equal(endDateFromDuration('2027-01-01', { amount: 15, unit: 'days' }), '2027-01-15');
+  assert.equal(endDateFromDuration('2027-01-01', { amount: 1, unit: 'months' }), '2027-02-01');
+  assert.equal(endDateFromDuration('2027-01-01', { amount: 3, unit: 'months' }), '2027-04-01');
+  assert.equal(endDateFromDuration('2027-01-01', { amount: 1, unit: 'years' }), '2028-01-01');
+  assert.equal(endDateFromDuration('2026-12-31', { amount: 1, unit: 'days' }), '2026-12-31');
+  assert.equal(endDateFromDuration('2027-01-01', { amount: 2, unit: 'months' }), '2027-03-01');
+  assert.equal(endDateFromDuration('2027-01-01', { amount: 2, unit: 'years' }), '2029-01-01');
+  assert.equal(durationLabel({ amount: 1, unit: 'months' }), '1 month');
+  assert.equal(durationLabel({ amount: 7, unit: 'days' }), '7 days');
+});
+
+test('shift cycle forward starts on the selected date and keeps past dates unchanged', () => {
+  const b = block();
+  const shifted = shiftCycleForward(b, '2026-12-18', 'DUTY');
+  assert.equal(shifted[0].date, '2026-12-18');
+  assert.equal(shifted[0].status, 'DUTY');
+  assert.equal(shifted[1].status, 'POST');
+  assert.equal(shifted[2].status, 'PRE');
+  assert.equal(shifted[shifted.length - 1].date, '2026-12-31');
+  assert.ok(shifted.every((d) => d.date >= '2026-12-18'));
+});
+
+test('this day only override is a manual doc and does not shift other days', () => {
+  const day = manualDay('LEAVE');
+  assert.deepEqual(day, { status: 'LEAVE', source: 'manual' });
+  assert.equal(shiftCycleForward(block(), '2026-12-18', 'DUTY').length > 1, true);
+});

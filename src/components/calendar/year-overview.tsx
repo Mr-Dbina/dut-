@@ -4,9 +4,10 @@ import { memo, useMemo } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 
-import { SHIFT_COLORS, type CalendarPalette } from '@/constants/calendar';
+import type { CalendarPalette } from '@/constants/calendar';
 import { useCalendarTheme } from '@/hooks/use-calendar-theme';
 import { useHorizontalSwipe } from '@/hooks/use-horizontal-swipe';
+import { useStatusColors } from '@/hooks/use-status-colors';
 import { monthCells, WEEKDAY_INITIALS, yearMonths, type Layers } from '@/lib/calendar-view';
 import type { DayDoc } from '@/lib/schedule';
 
@@ -42,6 +43,7 @@ const MiniMonth = memo(function MiniMonth({
   onSelectMonth: (monthIndex: number) => void;
 }) {
   const theme = useCalendarTheme();
+  const colors = useStatusColors();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const month = useMemo(() => new Date(year, monthIndex, 1), [year, monthIndex]);
   const cells = useMemo(() => monthCells(month), [month]);
@@ -66,7 +68,7 @@ const MiniMonth = memo(function MiniMonth({
           {cells.map((cell) => {
             const isToday = cell.date === today;
             const day = daysByDate.get(cell.date);
-            const dot = layers.shifts && day ? SHIFT_COLORS[day.status] : null;
+            const dot = layers.shifts && day ? colors[day.status] : null;
             return (
               <View key={cell.date} style={styles.miniCell}>
                 <View style={[styles.miniCircle, isToday && styles.miniCircleToday]}>

@@ -15,6 +15,11 @@ export function statusOptions(shiftMode?: string): DayStatus[] {
   return shiftMode === 'amPm' ? SHIFT_STATUSES : CYCLE_STATUSES;
 }
 
+// Edit Status sheet always offers Leave alongside the rotation statuses.
+export function editStatusOptions(shiftMode?: string): DayStatus[] {
+  return [...statusOptions(shiftMode), 'LEAVE'];
+}
+
 export const STATUS_LABELS: Record<DayStatus, string> = {
   PRE: 'Pre-Duty',
   DUTY: 'Duty',
@@ -24,6 +29,7 @@ export const STATUS_LABELS: Record<DayStatus, string> = {
   OFF: 'Off Duty',
   AVAILABLE: 'Available',
   ON_LEAVE: 'On Leave',
+  LEAVE: 'Leave',
 };
 
 // Three-letter grid code for the month calendar.
@@ -36,6 +42,7 @@ export const STATUS_CODES: Record<DayStatus, string> = {
   OFF: 'OFF',
   AVAILABLE: 'AVL',
   ON_LEAVE: 'LV',
+  LEAVE: 'LV',
 };
 
 // Short grid pill text (Compact/Stacked/Details views and shift badges).
@@ -48,6 +55,7 @@ export const STATUS_SHORT_LABELS: Record<DayStatus, string> = {
   OFF: 'OFF',
   AVAILABLE: 'AVAIL',
   ON_LEAVE: 'LEAVE',
+  LEAVE: 'LEAVE',
 };
 
 // Default hours per status, Philippine rotation rules (§4).
@@ -60,6 +68,7 @@ export const STATUS_HOURS: Record<DayStatus, string> = {
   OFF: 'No duty hours',
   AVAILABLE: 'No duty hours',
   ON_LEAVE: 'No duty hours',
+  LEAVE: 'No duty hours',
 };
 
 export const MODIFIER_LABELS = {

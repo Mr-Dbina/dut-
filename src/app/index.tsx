@@ -3,12 +3,14 @@ import { addDays, addMonths, format, parseISO, startOfMonth } from 'date-fns';
 import { StatusBar } from 'expo-status-bar';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, Text, useColorScheme, View } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, Text, useColorScheme, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { BottomBar } from '@/components/calendar/bottom-bar';
 import { DayPanel } from '@/components/calendar/day-panel';
+import { DutySheet } from '@/components/calendar/duty-sheet';
+import { EditStatusSheet } from '@/components/calendar/edit-status-sheet';
 import { EventSheet } from '@/components/calendar/event-sheet';
 import { CalendarHeader } from '@/components/calendar/header';
 import { MonthGrid } from '@/components/calendar/month-grid';
@@ -16,21 +18,44 @@ import { MultiMonthView } from '@/components/calendar/multi-month-view';
 import { LayersSheet, SearchSheet, UpcomingSheet } from '@/components/calendar/sheets';
 import { YearOverview } from '@/components/calendar/year-overview';
 import type { CalendarPalette } from '@/constants/calendar';
-import { statusOptions } from '@/constants/status';
+import { editStatusOptions, statusOptions } from '@/constants/status';
 import { useCalendarTheme } from '@/hooks/use-calendar-theme';
 import { useHorizontalSwipe } from '@/hooks/use-horizontal-swipe';
-import { autoDayFor, manualDay } from '@/lib/day-status';
+import {
+  currentStatusColorOverrides,
+  resetStatusColors,
+  setStatusColor,
+} from '@/hooks/use-status-colors';
+import { manualDay } from '@/lib/day-status';
 import { DEPARTMENTS } from '@/lib/departments';
+import {
+  activeBlock,
+  blockForDate,
+  normalizeBlocks,
+  shiftCycleForward,
+  upsertBlock,
+  type DutyBlock,
+} from '@/lib/duty-blocks';
 import { groupEventsByDate, type DayEvent, type EventDraft } from '@/lib/event-plan';
 import { deleteEvent, loadEvents, saveEvent } from '@/lib/events';
 import { auth, signOut } from '@/lib/firebase';
 import { cancelEventAlert, rescheduleReminders, syncEventAlert } from '@/lib/reminders';
-import { loadDays, setDayStatus, type DayDoc } from '@/lib/schedule';
+import {
+  loadDays,
+  saveDutyBlock,
+  saveStatusColors,
+  setDayStatus,
+  setDayStatuses,
+  type DayDoc,
+  type DayStatus,
+} from '@/lib/schedule';
 import { useSession } from '@/lib/session';
+import { withStatusColor } from '@/lib/status-colors';
 import { DEFAULT_LAYERS, DEFAULT_VIEW_MODE, type Layers, type ViewMode } from '@/lib/calendar-view';
+import type { EditScope } from '@/components/calendar/edit-status-sheet';
 
 export default function HomeScreen() {
-  const { user, profile, daysVersion } = useSession();
+  const { user, profile, daysVersion, reloadProfile } = useSession();
   const theme = useCalendarTheme();
   const scheme = useColorScheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
@@ -48,6 +73,9 @@ export default function HomeScreen() {
   const [layersOpen, setLayersOpen] = useState(false);
   const [upcomingOpen, setUpcomingOpen] = useState(false);
   const [eventSheet, setEventSheet] = useState<{ date: string; event: DayEvent | null } | null>(null);
+  const [editStatusOpen, setEditStatusOpen] = useState(false);
+  const [addMenuOpen, setAddMenuOpen] = useState(false);
+  const [dutySheet, setDutySheet] = useState<{ block: DutyBlock | null } | null>(null);
   const [savingShift, setSavingShift] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -119,31 +147,6 @@ export default function HomeScreen() {
   const prevYear = useCallback(() => stepYear(-1), [stepYear]);
   const nextYear = useCallback(() => stepYear(1), [stepYear]);
 
-  // Writes one day, updates the grid, and reschedules reminders. Reminders are a no-op on web.
-  const saveShift = useCallback(
-    async (date: string, day: DayDoc) => {
-      if (!user) return;
-      setSavingShift(true);
-      setError(null);
-      try {
-        await setDayStatus(user.uid, date, day);
-        setDays((prev) =>
-          [...prev.filter((d) => d.date !== date), { date, day }].sort((a, b) => a.date.localeCompare(b.date)),
-        );
-        if (profile) await rescheduleReminders(user.uid, profile.reminderTime);
-      } catch (e) {
-        setError(e instanceof Error ? e.message : String(e));
-      } finally {
-        setSavingShift(false);
-      }
-    },
-    [user, profile],
-  );
-
-  const applyRotation = useCallback(() => {
-    saveShift(selectedDate, profile ? autoDayFor(profile, selectedDate) : { status: 'OFF', source: 'auto' });
-  }, [saveShift, selectedDate, profile]);
-
   const handleSaveEvent = async (date: string, draft: EventDraft) => {
     if (!user || !eventSheet) return;
     const editingId = eventSheet.event?.id ?? null;
@@ -188,10 +191,6 @@ export default function HomeScreen() {
 
   const openSearch = useCallback(() => setSearchOpen(true), []);
   const openNewEvent = useCallback(() => setEventSheet({ date: selectedDate, event: null }), [selectedDate]);
-  const overrideShift = useCallback(
-    (status: Parameters<typeof manualDay>[0]) => saveShift(selectedDate, manualDay(status)),
-    [saveShift, selectedDate],
-  );
   const editEvent = useCallback(
     (event: DayEvent) => setEventSheet({ date: format(event.startsAt, 'yyyy-MM-dd'), event }),
     [],
@@ -202,6 +201,98 @@ export default function HomeScreen() {
     },
     [removeEvent],
   );
+  const updateStatusColor = useCallback(
+    async (target: DayStatus, color: string) => {
+      setStatusColor(target, color);
+      if (!user) return;
+      try {
+        await saveStatusColors(user.uid, withStatusColor(currentStatusColorOverrides(), target, color));
+      } catch (e) {
+        setError(e instanceof Error ? e.message : String(e));
+      }
+    },
+    [user],
+  );
+
+  const resetColors = useCallback(async () => {
+    resetStatusColors();
+    if (!user) return;
+    try {
+      await saveStatusColors(user.uid, {});
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  }, [user]);
+
+  const blocks = useMemo(() => (profile ? normalizeBlocks(profile) : []), [profile]);
+  const selectedBlock = blockForDate(blocks, selectedDate);
+  const selectedDeptName = DEPARTMENTS.find((d) => d.code === selectedBlock?.departmentCode)?.name;
+
+  // Applies an edit from the status sheet: one day only, or the cycle shifted from this date on.
+  const applyEditStatus = useCallback(
+    async (nextStatus: DayStatus, scope: EditScope) => {
+      if (!user) return;
+      setSavingShift(true);
+      setError(null);
+      try {
+        if (scope === 'day') {
+          await setDayStatus(user.uid, selectedDate, manualDay(nextStatus));
+          setDays((prev) =>
+            [...prev.filter((d) => d.date !== selectedDate), { date: selectedDate, day: manualDay(nextStatus) }].sort((a, b) =>
+              a.date.localeCompare(b.date),
+            ),
+          );
+        } else {
+          const block = blockForDate(blocks, selectedDate);
+          if (!block) throw new Error('No duty block covers this date.');
+          const shifted = shiftCycleForward(block, selectedDate, nextStatus);
+          const entries = shifted.map((entry) => ({ date: entry.date, day: manualDay(entry.status) }));
+          await setDayStatuses(user.uid, entries);
+          const byDate = new Map(entries.map((entry) => [entry.date, entry.day]));
+          setDays((prev) =>
+            [...prev.filter((d) => !byDate.has(d.date)), ...entries]
+              .sort((a, b) => a.date.localeCompare(b.date)),
+          );
+        }
+        if (profile) await rescheduleReminders(user.uid, profile.reminderTime);
+        setEditStatusOpen(false);
+      } catch (e) {
+        setError(e instanceof Error ? e.message : String(e));
+      } finally {
+        setSavingShift(false);
+      }
+    },
+    [user, profile, blocks, selectedDate],
+  );
+
+  // Saves a new/edited duty block. Existing blocks keep their history; overlaps are truncated.
+  const saveDuty = useCallback(
+    async (next: DutyBlock) => {
+      if (!user || !profile) return;
+      setSavingShift(true);
+      setError(null);
+      try {
+        const existing = normalizeBlocks(profile);
+        const isEdit = existing.some((b) => b.id === next.id);
+        const nextBlocks = isEdit ? existing.map((b) => (b.id === next.id ? next : b)) : upsertBlock(existing, next);
+        await saveDutyBlock(user.uid, nextBlocks, {
+          ...profile,
+          statusColors: currentStatusColorOverrides(),
+        });
+        const loaded = await loadDays(user.uid);
+        setDays(loaded);
+        await reloadProfile();
+        await rescheduleReminders(user.uid, profile.reminderTime);
+        setDutySheet(null);
+      } catch (e) {
+        setError(e instanceof Error ? e.message : String(e));
+      } finally {
+        setSavingShift(false);
+      }
+    },
+    [user, profile, reloadProfile],
+  );
+
   const selectMonth = useCallback(
     (index: number) => {
       const next = new Date(overviewYear, index, 1);
@@ -238,7 +329,7 @@ export default function HomeScreen() {
           onYearPress={openYearView}
           onModeChange={setViewMode}
           onSearch={openSearch}
-          onAdd={openNewEvent}
+          onAdd={() => setAddMenuOpen(true)}
         />
 
         {error && (
@@ -292,10 +383,8 @@ export default function HomeScreen() {
                   date={selectedDate}
                   day={selectedDay}
                   events={selectedEvents}
-                  options={options}
-                  saving={savingShift}
-                  onOverride={overrideShift}
-                  onUseRotation={applyRotation}
+                  department={selectedDeptName}
+                  onEditStatus={() => setEditStatusOpen(true)}
                   onEditEvent={editEvent}
                   onDeleteEvent={deleteEventFromPanel}
                   onAddEvent={openNewEvent}
@@ -337,6 +426,20 @@ export default function HomeScreen() {
           setLayersOpen(false);
           router.push('/onboarding');
         }}
+        onAddDuty={() => {
+          setLayersOpen(false);
+          setDutySheet({ block: null });
+        }}
+        onEditDuty={() => {
+          setLayersOpen(false);
+          setDutySheet({ block: selectedBlock ?? activeBlock(blocks, today) ?? null });
+        }}
+        onSaveStatusColor={(status, color) => {
+          updateStatusColor(status, color).catch(() => {});
+        }}
+        onResetStatusColors={() => {
+          resetColors().catch(() => {});
+        }}
         onSignOut={endSession}
       />
 
@@ -371,6 +474,62 @@ export default function HomeScreen() {
           onDelete={removeEvent}
         />
       )}
+
+      <EditStatusSheet
+        key={`${editStatusOpen ? 'open' : 'closed'}-${selectedDate}-${selectedDay?.status ?? ''}`}
+        visible={editStatusOpen}
+        date={selectedDate}
+        current={selectedDay?.status}
+        options={editStatusOptions(dept?.shiftMode)}
+        saving={savingShift}
+        onClose={() => setEditStatusOpen(false)}
+        onApply={applyEditStatus}
+      />
+
+      <Modal visible={addMenuOpen} transparent animationType="fade" onRequestClose={() => setAddMenuOpen(false)}>
+        <Pressable
+          accessibilityLabel="Close add menu"
+          onPress={() => setAddMenuOpen(false)}
+          style={styles.addBackdrop}>
+          <Animated.View entering={FadeIn.duration(120)} style={styles.addMenu}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="New event or reminder"
+              onPress={() => {
+                setAddMenuOpen(false);
+                openNewEvent();
+              }}
+              style={({ pressed }) => [styles.addRow, pressed && styles.addRowPressed]}>
+              <Text allowFontScaling={false} style={styles.addRowTitle}>
+                New Event or Reminder
+              </Text>
+            </Pressable>
+            <View style={styles.addDivider} />
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="New duty or switch department"
+              onPress={() => {
+                setAddMenuOpen(false);
+                setDutySheet({ block: null });
+              }}
+              style={({ pressed }) => [styles.addRow, pressed && styles.addRowPressed]}>
+              <Text allowFontScaling={false} style={styles.addRowTitle}>
+                New Duty / Switch Department
+              </Text>
+            </Pressable>
+          </Animated.View>
+        </Pressable>
+      </Modal>
+
+      <DutySheet
+        key={dutySheet ? `${dutySheet.block?.id ?? 'new'}-${dutySheet.block?.startDate ?? ''}` : 'closed'}
+        visible={dutySheet !== null}
+        block={dutySheet?.block}
+        today={today}
+        saving={savingShift}
+        onClose={() => setDutySheet(null)}
+        onSave={saveDuty}
+      />
     </View>
   );
 }
@@ -393,5 +552,25 @@ function makeStyles(theme: CalendarPalette) {
       paddingBottom: 4,
     },
     monthWrap: { paddingHorizontal: 8 },
+    addBackdrop: {
+      flex: 1,
+      backgroundColor: theme.scrim,
+      alignItems: 'center',
+      justifyContent: 'center',
+      padding: 24,
+    },
+    addMenu: {
+      width: '100%',
+      maxWidth: 360,
+      borderRadius: 22,
+      backgroundColor: theme.card,
+      borderWidth: 1,
+      borderColor: theme.glassBorder,
+      overflow: 'hidden',
+    },
+    addRow: { minHeight: 56, paddingHorizontal: 18, justifyContent: 'center' },
+    addRowPressed: { backgroundColor: theme.pressed },
+    addRowTitle: { color: theme.label, fontSize: 16, fontWeight: '600' },
+    addDivider: { height: StyleSheet.hairlineWidth, backgroundColor: theme.separator },
   });
 }

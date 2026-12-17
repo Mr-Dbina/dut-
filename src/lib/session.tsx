@@ -1,6 +1,7 @@
 // Signed-in user + their profile, shared by all screens.
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 
+import { hydrateStatusColors } from '@/hooks/use-status-colors';
 import { auth, onAuthStateChanged } from './firebase';
 import { loadProfile, type Profile } from './schedule';
 
@@ -28,14 +29,26 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       onAuthStateChanged(auth, async (u) => {
         setLoading(true);
         setUser(u ? { uid: u.uid, email: u.email } : null);
-        setProfile(u ? await loadProfile(u.uid) : null);
-        setLoading(false);
+        try {
+          const loaded = u ? await loadProfile(u.uid) : null;
+          hydrateStatusColors(loaded?.statusColors);
+          setProfile(loaded);
+        } catch (e) {
+          console.warn('Profile load failed', e);
+          setProfile(null);
+        } finally {
+          // Always leave the skeleton, even when the network or Firestore fails.
+          setLoading(false);
+        }
       }),
     [],
   );
 
   const reloadProfile = useCallback(async () => {
-    if (user) setProfile(await loadProfile(user.uid));
+    if (!user) return;
+    const loaded = await loadProfile(user.uid);
+    hydrateStatusColors(loaded?.statusColors);
+    setProfile(loaded);
   }, [user]);
 
   return <SessionContext.Provider value={{ user, profile, loading, reloadProfile, daysVersion, refreshDays }}>{children}</SessionContext.Provider>;

@@ -1,18 +1,20 @@
-import { addDays, addMonths, differenceInCalendarDays, format, isValid, parseISO } from 'date-fns';
+import { addDays, differenceInCalendarDays, format, isValid, parseISO } from 'date-fns';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Choice } from '@/components/choice';
-import { DateField } from '@/components/date-field';
+import { DurationSelector } from '@/components/duration-selector';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { STATUS_COLORS, STATUS_HOURS, STATUS_LABELS } from '@/constants/status';
+import { STATUS_HOURS, STATUS_LABELS } from '@/constants/status';
 import { Spacing } from '@/constants/theme';
+import { useStatusColors } from '@/hooks/use-status-colors';
 import { DEPARTMENTS, type Department } from '@/lib/departments';
+import { activeBlock, normalizeBlocks, type DutyBlock } from '@/lib/duty-blocks';
 import { expandCycle, MAX_DAYS, type Cycle, type Shift, type WeekendMode } from '@/lib/rotation';
-import { POSITIONS, saveRotation, type Position } from '@/lib/schedule';
+import { POSITIONS, saveDutyBlock, type Position, type Profile } from '@/lib/schedule';
 import { useSession } from '@/lib/session';
 
 type Step = 'role' | 'department' | 'cycle' | 'weekend' | 'today' | 'shift' | 'end';
@@ -26,6 +28,7 @@ const GROUPS = [...new Set(DEPARTMENTS.map((d) => d.group))];
 
 export default function OnboardingScreen() {
   const { user, profile, reloadProfile } = useSession();
+  const statusColors = useStatusColors();
   const today = format(new Date(), 'yyyy-MM-dd');
   const lastAllowed = format(addDays(new Date(), MAX_DAYS - 1), 'yyyy-MM-dd');
 
@@ -80,7 +83,7 @@ export default function OnboardingScreen() {
     setBusy(true);
     setError(null);
     try {
-      await saveRotation(user.uid, {
+      const base: Profile = {
         position,
         departmentCode: dept.code,
         timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
@@ -91,7 +94,24 @@ export default function OnboardingScreen() {
         anchorDate: today,
         anchorIndex: anchorIndex ?? 0,
         ...(dept.shiftMode ? { anchorShift: anchorShift ?? 'AM' } : {}),
-      });
+        ...(profile?.statusColors ? { statusColors: profile.statusColors } : {}),
+      };
+      // Editing the active rotation updates only the current block; history stays.
+      const existing = profile ? normalizeBlocks(profile) : [];
+      const current = activeBlock(existing, today);
+      const next: DutyBlock = {
+        id: current?.id ?? `duty-${today}`,
+        departmentCode: dept.code,
+        startDate: current?.startDate ?? today,
+        endDate,
+        cycle,
+        weekendMode,
+        anchorDate: today,
+        anchorIndex: anchorIndex ?? 0,
+        ...(dept.shiftMode ? { anchorShift: anchorShift ?? 'AM' } : {}),
+      };
+      const blocks = current ? existing.map((b) => (b.id === current.id ? next : b)) : [...existing, next];
+      await saveDutyBlock(user.uid, blocks, base);
       await reloadProfile();
       router.replace('/');
     } catch (e) {
@@ -190,7 +210,7 @@ export default function OnboardingScreen() {
                     <Choice
                       key={i}
                       label={count > 1 ? `${s} (day ${nth} of ${count})` : s}
-                      color={STATUS_COLORS[s]}
+                      color={statusColors[s]}
                       selected={anchorIndex === i}
                       onPress={() => setAnchorIndex(i)}
                     />
@@ -208,7 +228,7 @@ export default function OnboardingScreen() {
                   <Choice
                     key={s}
                     label={`${STATUS_LABELS[s]} · ${STATUS_HOURS[s]}`}
-                    color={STATUS_COLORS[s]}
+                    color={statusColors[s]}
                     selected={anchorShift === s}
                     onPress={() => setAnchorShift(s)}
                   />
@@ -222,13 +242,8 @@ export default function OnboardingScreen() {
 
           {step === 'end' && (
             <>
-              <ThemedText type="subtitle">When does this rotation end?</ThemedText>
-              <DateField value={endDate} onChange={setEndDate} min={today} max={lastAllowed} label="Rotation end date" />
-              <View style={styles.wrap}>
-                {[1, 2, 3].map((m) => (
-                  <Choice key={m} label={`In ${m} month${m > 1 ? 's' : ''}`} onPress={() => setEndDate(format(addMonths(new Date(), m), 'yyyy-MM-dd'))} />
-                ))}
-              </View>
+              <ThemedText type="subtitle">When will your duty end?</ThemedText>
+              <DurationSelector startDate={today} endDate={endDate} onChange={setEndDate} min={today} max={lastAllowed} />
               {endDate !== '' && !endOk && (
                 <ThemedText type="small">Pick a date from today up to 2 years ahead. Past dates are not allowed.</ThemedText>
               )}

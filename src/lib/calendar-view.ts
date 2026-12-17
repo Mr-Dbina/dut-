@@ -71,10 +71,11 @@ export function dayIndicators(args: {
   status?: DayStatus;
   events: { title: string }[];
   layers: Layers;
+  colors?: Record<DayStatus, string>; // user color overrides; defaults to the shipped palette
 }): DayIndicators {
   const items: { label: string; color: string }[] = [];
   if (args.layers.shifts && args.status) {
-    items.push({ label: STATUS_SHORT_LABELS[args.status], color: SHIFT_COLORS[args.status] });
+    items.push({ label: STATUS_SHORT_LABELS[args.status], color: args.colors?.[args.status] ?? SHIFT_COLORS[args.status] });
   }
   if (args.layers.events) {
     for (const e of args.events) items.push({ label: e.title, color: Calendar.event });

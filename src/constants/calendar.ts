@@ -72,4 +72,5 @@ export const SHIFT_COLORS = {
   OFF: '#858596', // fixed gray
   AVAILABLE: '#30D158', // green
   ON_LEAVE: '#DA8FFF', // lilac
+  LEAVE: '#64D2FF', // high-contrast cyan
 } as const;

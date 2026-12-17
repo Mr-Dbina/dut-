@@ -17,8 +17,8 @@ import Animated, { FadeIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { CalendarPalette } from '@/constants/calendar';
-import { SHIFT_COLORS } from '@/constants/calendar';
 import { useCalendarTheme } from '@/hooks/use-calendar-theme';
+import { useStatusColors } from '@/hooks/use-status-colors';
 import {
   ALERT_OPTIONS,
   alertLabel,
@@ -57,6 +57,7 @@ function timeLabel(time: string): string {
 export function EventSheet({ date, event, onClose, onSave, onDelete }: Props) {
   const insets = useSafeAreaInsets();
   const theme = useCalendarTheme();
+  const statusColors = useStatusColors();
   const scheme = useColorScheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const initialStart = event ? format(event.startsAt, 'yyyy-MM-dd') : date;
@@ -146,7 +147,7 @@ export function EventSheet({ date, event, onClose, onSave, onDelete }: Props) {
     }
   };
 
-  const categoryColor = kind === REMINDER_KIND ? SHIFT_COLORS.POST : theme.event;
+  const categoryColor = kind === REMINDER_KIND ? statusColors.POST : theme.event;
   const canSave = title.trim().length > 0 && !saving;
 
   return (

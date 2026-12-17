@@ -1,6 +1,7 @@
 // Pure day helpers: a manual override doc and one date's auto status from the saved profile.
 // Kept out of schedule.ts so unit tests never load Firebase.
 import { DEPARTMENTS } from './departments.ts';
+import { blockForDate, normalizeBlocks } from './duty-blocks.ts';
 import { isPhHoliday } from './holidays-ph.ts';
 import { generateDays, generateShifts } from './rotation.ts';
 import type { DayDoc, DayStatus, Profile } from './schedule.ts';
@@ -9,22 +10,25 @@ export function manualDay(status: DayStatus): DayDoc {
   return { status, source: 'manual' };
 }
 
-// Status the rotation gives one date. OFF when the date is outside the rotation or the
+// Status the rotation gives one date. OFF when the date is outside every duty block or the
 // department does not generate that day (weekend/holiday off, or no auto cycle).
+// Legacy profiles have no blocks, so normalizeBlocks returns their single rotation.
 export function autoDayFor(profile: Profile, date: string): DayDoc {
   const off: DayDoc = { status: 'OFF', source: 'auto' };
-  const dept = DEPARTMENTS.find((d) => d.code === profile.departmentCode);
-  if (!dept || date < profile.anchorDate || date > profile.rotationEnd) return off;
+  const block = blockForDate(normalizeBlocks(profile), date);
+  if (!block) return off;
+  const dept = DEPARTMENTS.find((d) => d.code === block.departmentCode);
+  if (!dept) return off;
 
   const generated = dept.shiftMode
-    ? generateShifts({ anchorDate: profile.anchorDate, anchorShift: profile.anchorShift ?? 'AM', endDate: date })
+    ? generateShifts({ anchorDate: block.anchorDate, anchorShift: block.anchorShift ?? 'AM', endDate: date })
     : dept.autoCycle
       ? generateDays({
-          anchorDate: profile.anchorDate,
-          anchorIndex: profile.anchorIndex,
-          cycle: profile.cycle,
+          anchorDate: block.anchorDate,
+          anchorIndex: block.anchorIndex,
+          cycle: block.cycle,
           endDate: date,
-          weekendMode: profile.weekendMode,
+          weekendMode: block.weekendMode,
           isHoliday: isPhHoliday,
         })
       : [];

@@ -5,6 +5,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { SHIFT_COLORS, type CalendarPalette } from '@/constants/calendar';
 import { useCalendarTheme } from '@/hooks/use-calendar-theme';
+import { useStatusColors } from '@/hooks/use-status-colors';
 import { readableOn } from '@/lib/color';
 import {
   dayIndicators,
@@ -15,7 +16,7 @@ import {
   type ViewMode,
 } from '@/lib/calendar-view';
 import type { DayEvent } from '@/lib/event-plan';
-import type { DayDoc } from '@/lib/schedule';
+import type { DayDoc, DayStatus } from '@/lib/schedule';
 
 export const WEEKDAY_HEIGHT = 26;
 export const ROW_HEIGHT: Record<ViewMode, number> = {
@@ -50,6 +51,7 @@ const DayCell = memo(function DayCell({
   isSelected,
   styles,
   theme,
+  colors,
   onSelect,
 }: {
   cell: MonthCell;
@@ -61,12 +63,13 @@ const DayCell = memo(function DayCell({
   isSelected: boolean;
   styles: ReturnType<typeof makeStyles>;
   theme: CalendarPalette;
+  colors: Record<DayStatus, string>;
   onSelect: (date: string) => void;
 }) {
   const detailed = mode === 'details';
   const indicators = useMemo(
-    () => dayIndicators({ status: day?.status, events, layers }),
-    [day?.status, events, layers],
+    () => dayIndicators({ status: day?.status, events, layers, colors }),
+    [day?.status, events, layers, colors],
   );
   const circle = isToday ? theme.today : isSelected ? theme.elevated : null;
   const label = `${cell.date}${day ? `, ${day.status}` : ''}${indicators.dots.length ? `, ${indicators.dots.length} markers` : ''}`;
@@ -144,6 +147,7 @@ export const MonthGrid = memo(function MonthGrid({
 }: Props) {
   const theme = useCalendarTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
+  const colors = useStatusColors();
   const cells = useMemo(() => monthCells(month), [month]);
 
   return (
@@ -170,6 +174,7 @@ export const MonthGrid = memo(function MonthGrid({
             isSelected={cell.date === selected}
             styles={styles}
             theme={theme}
+            colors={colors}
             onSelect={onSelect}
           />
         ))}

@@ -4,9 +4,10 @@ import { useMemo, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { SHIFT_COLORS, type CalendarPalette } from '@/constants/calendar';
-import { STATUS_COLORS, STATUS_LABELS } from '@/constants/status';
+import type { CalendarPalette } from '@/constants/calendar';
+import { STATUS_LABELS } from '@/constants/status';
 import { useCalendarTheme } from '@/hooks/use-calendar-theme';
+import { useStatusColors } from '@/hooks/use-status-colors';
 import {
   eventTimeLabel,
   searchDays,
@@ -16,7 +17,9 @@ import {
 } from '@/lib/calendar-view';
 import type { DayEvent } from '@/lib/event-plan';
 import type { DayDoc, DayStatus, Profile } from '@/lib/schedule';
+import { STATUS_COLOR_ROWS } from '@/lib/status-colors';
 
+import { ColorPickerModal } from './color-picker';
 import { Glyph, SearchIcon } from './icons';
 import { Badge, Dot, Pill, TOUCH } from './pills';
 
@@ -49,6 +52,10 @@ type LayersProps = {
   onLayersChange: (layers: Layers) => void;
   onClose: () => void;
   onEditRotation: () => void;
+  onAddDuty: () => void;
+  onEditDuty: () => void;
+  onSaveStatusColor: (status: DayStatus, color: string) => void;
+  onResetStatusColors: () => void;
   onSignOut: () => void;
 };
 
@@ -79,11 +86,17 @@ export function LayersSheet({
   onLayersChange,
   onClose,
   onEditRotation,
+  onAddDuty,
+  onEditDuty,
+  onSaveStatusColor,
+  onResetStatusColors,
   onSignOut,
 }: LayersProps) {
   const insets = useSafeAreaInsets();
   const theme = useCalendarTheme();
+  const colors = useStatusColors();
   const styles = useMemo(() => makeStyles(theme), [theme]);
+  const [picking, setPicking] = useState<DayStatus | null>(null);
   const cycle = profile?.cycle;
   const summary = profile
     ? `${profile.position}${deptName ? ` \u00b7 ${deptName}` : ''}`
@@ -113,7 +126,7 @@ export function LayersSheet({
                   <View style={styles.legendRow}>
                     {options.map((s) => (
                       <View key={s} style={styles.legendItem}>
-                        <Dot color={SHIFT_COLORS[s]} size={7} />
+                        <Dot color={colors[s]} size={7} />
                         <Text allowFontScaling={false} style={styles.legendText}>
                           {s}
                         </Text>
@@ -173,6 +186,66 @@ export function LayersSheet({
                 </Text>
                 <Glyph name="right" color={theme.labelSecondary} size={22} bold />
               </Pressable>
+              <View style={styles.divider} />
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Edit current duty"
+                onPress={onEditDuty}
+                style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}>
+                <Text allowFontScaling={false} style={[styles.rowTitle, styles.actionText]}>
+                  Edit Current Duty
+                </Text>
+                <Glyph name="right" color={theme.labelSecondary} size={22} bold />
+              </Pressable>
+              <View style={styles.divider} />
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Add duty or switch departments"
+                onPress={onAddDuty}
+                style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}>
+                <Text allowFontScaling={false} style={[styles.rowTitle, styles.actionText]}>
+                  Add Duty / Switch Department
+                </Text>
+                <Glyph name="right" color={theme.labelSecondary} size={22} bold />
+              </Pressable>
+            </View>
+
+            <Text allowFontScaling={false} style={styles.groupLabel}>
+              STATUS COLORS
+            </Text>
+            <View style={styles.group}>
+              {STATUS_COLOR_ROWS.map((row, index) => (
+                <Pressable
+                  key={row.status}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${row.label} color, ${colors[row.status].toUpperCase()}`}
+                  onPress={() => setPicking(row.status)}
+                  style={({ pressed }) => [
+                    styles.row,
+                    index > 0 && styles.rowTopDivider,
+                    pressed && styles.rowPressed,
+                  ]}>
+                  <Dot color={colors[row.status]} size={20} />
+                  <View style={styles.rowText}>
+                    <Text allowFontScaling={false} style={styles.rowTitle}>
+                      {row.label}
+                    </Text>
+                    <Text allowFontScaling={false} style={styles.rowSub}>
+                      {colors[row.status].toUpperCase()}
+                    </Text>
+                  </View>
+                  <Glyph name="right" color={theme.labelSecondary} size={22} bold />
+                </Pressable>
+              ))}
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Reset status colors to default"
+                onPress={onResetStatusColors}
+                style={({ pressed }) => [styles.row, styles.rowTopDivider, pressed && styles.rowPressed]}>
+                <Text allowFontScaling={false} style={[styles.rowTitle, styles.destructive]}>
+                  Reset to Default Colors
+                </Text>
+              </Pressable>
             </View>
 
             <Text allowFontScaling={false} style={styles.groupLabel}>
@@ -191,6 +264,17 @@ export function LayersSheet({
             </View>
           </ScrollView>
         </View>
+        <ColorPickerModal
+          key={`${picking ?? 'closed'}-${picking ? colors[picking] : ''}`}
+          visible={picking !== null}
+          status={picking}
+          current={picking ? colors[picking] : '#FFFFFF'}
+          onClose={() => setPicking(null)}
+          onSave={(status, color) => {
+            onSaveStatusColor(status, color);
+            setPicking(null);
+          }}
+        />
       </View>
     </Modal>
   );
@@ -209,6 +293,7 @@ type SearchProps = {
 export function SearchSheet({ events, days, onClose, onPick }: SearchProps) {
   const insets = useSafeAreaInsets();
   const theme = useCalendarTheme();
+  const colors = useStatusColors();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const [query, setQuery] = useState('');
 
@@ -307,7 +392,7 @@ export function SearchSheet({ events, days, onClose, onPick }: SearchProps) {
                         {STATUS_LABELS[d.day.status]}
                       </Text>
                     </View>
-                    <Badge label={d.day.status} color={STATUS_COLORS[d.day.status]} small />
+                    <Badge label={d.day.status} color={colors[d.day.status]} small />
                   </Pressable>
                 ))}
               </View>
@@ -333,6 +418,7 @@ type UpcomingProps = {
 export function UpcomingSheet({ visible, days, eventsByDate, today, onClose, onPick }: UpcomingProps) {
   const insets = useSafeAreaInsets();
   const theme = useCalendarTheme();
+  const colors = useStatusColors();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const items = useMemo(() => upcomingDays(days, eventsByDate, today, 8), [days, eventsByDate, today]);
   return (
@@ -373,7 +459,7 @@ export function UpcomingSheet({ visible, days, eventsByDate, today, onClose, onP
                         {item.events.length > 0 && item.day ? ` \u00b7 ${item.events.length} event${item.events.length > 1 ? 's' : ''}` : ''}
                       </Text>
                     </View>
-                    {item.day ? <Badge label={item.day.status} color={STATUS_COLORS[item.day.status]} small /> : null}
+                    {item.day ? <Badge label={item.day.status} color={colors[item.day.status]} small /> : null}
                   </Pressable>
                 ))}
               </View>

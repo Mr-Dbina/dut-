@@ -1,17 +1,17 @@
 // Selected Day Panel shown under the month grid in List mode.
 import { format, parseISO } from 'date-fns';
-import { memo, useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
+import { memo, useMemo } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+import Animated from 'react-native-reanimated';
 
 import type { CalendarPalette } from '@/constants/calendar';
-import { dayHours, MODIFIER_LABELS, STATUS_COLORS, STATUS_LABELS, STATUS_SHORT_LABELS } from '@/constants/status';
+import { dayHours, MODIFIER_LABELS, STATUS_LABELS, STATUS_SHORT_LABELS } from '@/constants/status';
 import { useCalendarTheme } from '@/hooks/use-calendar-theme';
 import { useHorizontalSwipe } from '@/hooks/use-horizontal-swipe';
+import { useStatusColors } from '@/hooks/use-status-colors';
 import { eventTimeRange } from '@/lib/calendar-view';
-import { readableOn } from '@/lib/color';
 import type { DayEvent } from '@/lib/event-plan';
-import type { DayDoc, DayStatus } from '@/lib/schedule';
+import type { DayDoc } from '@/lib/schedule';
 
 import { Glyph, PlusIcon } from './icons';
 import { Badge, TOUCH } from './pills';
@@ -20,10 +20,8 @@ type Props = {
   date: string;
   day?: DayDoc;
   events: DayEvent[];
-  options: DayStatus[];
-  saving: boolean;
-  onOverride: (status: DayStatus) => void;
-  onUseRotation: () => void;
+  department?: string; // department that owned this date's duty block
+  onEditStatus: () => void;
   onEditEvent: (event: DayEvent) => void;
   onDeleteEvent: (event: DayEvent) => void;
   onAddEvent: () => void;
@@ -35,10 +33,8 @@ export const DayPanel = memo(function DayPanel({
   date,
   day,
   events,
-  options,
-  saving,
-  onOverride,
-  onUseRotation,
+  department,
+  onEditStatus,
   onEditEvent,
   onDeleteEvent,
   onAddEvent,
@@ -46,15 +42,13 @@ export const DayPanel = memo(function DayPanel({
   onNextDay,
 }: Props) {
   const theme = useCalendarTheme();
+  const colors = useStatusColors();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const swipe = useHorizontalSwipe({ onSwipeLeft: onNextDay, onSwipeRight: onPrevDay });
-  const [expandedDate, setExpandedDate] = useState<string | null>(null);
-  const expanded = expandedDate === date;
 
   const heading = format(parseISO(date), 'EEEE, MMMM d');
   const status = day?.status;
-  const statusColor = status ? STATUS_COLORS[status] : theme.labelTertiary;
-  const toggleExpanded = () => setExpandedDate((open) => (open === date ? null : date));
+  const statusColor = status ? colors[status] : theme.labelTertiary;
 
   return (
     <Animated.View style={styles.panel} {...swipe}>
@@ -65,93 +59,39 @@ export const DayPanel = memo(function DayPanel({
           </Text>
           <Text allowFontScaling={false} style={styles.subtitle} numberOfLines={2}>
             {day
-              ? `${STATUS_LABELS[day.status]} \u00b7 ${dayHours(day)}${
+              ? `${department ? `${department} \u00b7 ` : ''}${STATUS_LABELS[day.status]} \u00b7 ${dayHours(day)}${
                   day.modifier ? ` \u00b7 ${MODIFIER_LABELS[day.modifier]}` : ''
                 }`
               : 'No shift saved for this day.'}
           </Text>
         </View>
-        {status ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityState={{ expanded }}
-            accessibilityLabel={`${STATUS_LABELS[status]}, toggle shift override`}
-            onPress={toggleExpanded}
-            style={({ pressed }) => [styles.badgeButton, pressed && styles.pressed]}>
-            <Badge label={STATUS_SHORT_LABELS[status]} color={STATUS_COLORS[status]} />
-          </Pressable>
-        ) : (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityState={{ expanded }}
-            accessibilityLabel="Toggle shift override"
-            onPress={toggleExpanded}
-            style={({ pressed }) => [styles.badgeButton, pressed && styles.pressed]}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={status ? `${STATUS_LABELS[status]}, edit status` : 'Set shift'}
+          onPress={onEditStatus}
+          style={({ pressed }) => [styles.badgeButton, pressed && styles.pressed]}>
+          {status ? (
+            <Badge label={STATUS_SHORT_LABELS[status]} color={colors[status]} />
+          ) : (
             <Text allowFontScaling={false} style={styles.overrideLink}>
               Set shift
             </Text>
-          </Pressable>
-        )}
+          )}
+        </Pressable>
       </View>
 
       <Pressable
         accessibilityRole="button"
-        accessibilityState={{ expanded }}
-        accessibilityLabel="Toggle shift override options"
-        onPress={toggleExpanded}
+        accessibilityLabel="Edit status"
+        onPress={onEditStatus}
         style={({ pressed }) => [styles.strip, pressed && styles.pressed]}>
         <View style={[styles.stripDot, { backgroundColor: statusColor }]} />
         <Text allowFontScaling={false} style={styles.stripLabel} numberOfLines={1}>
           {status ? STATUS_LABELS[status] : 'No shift'}
           {day?.source === 'manual' ? '  \u00b7  Manual override' : ''}
         </Text>
-        <Glyph name={expanded ? 'up' : 'down'} color={theme.labelSecondary} size={16} bold />
+        <Glyph name="right" color={theme.labelSecondary} size={18} bold />
       </Pressable>
-
-      {expanded && (
-        <Animated.View entering={FadeIn.duration(140)} exiting={FadeOut.duration(110)}>
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.chips}>
-            {options.map((s) => {
-              const active = day?.status === s && day.source === 'manual';
-              const color = STATUS_COLORS[s];
-              return (
-                <Pressable
-                  key={s}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: active, disabled: saving }}
-                  accessibilityLabel={`Override shift to ${STATUS_LABELS[s]}`}
-                  disabled={saving}
-                  onPress={() => onOverride(s)}
-                  style={({ pressed }) => [
-                    styles.chip,
-                    active && { backgroundColor: color, borderColor: color },
-                    (pressed || saving) && styles.pressed,
-                  ]}>
-                  {!active && <View style={[styles.chipDot, { backgroundColor: color }]} />}
-                  <Text
-                    allowFontScaling={false}
-                    style={[styles.chipText, active && { color: readableOn(color) ?? '#000000' }]}>
-                    {STATUS_SHORT_LABELS[s]}
-                  </Text>
-                </Pressable>
-              );
-            })}
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Use rotation status"
-              disabled={saving}
-              onPress={onUseRotation}
-              style={({ pressed }) => [styles.chip, (pressed || saving) && styles.pressed]}>
-              <Text allowFontScaling={false} style={styles.chipText}>
-                Use rotation
-              </Text>
-            </Pressable>
-          </ScrollView>
-        </Animated.View>
-      )}
 
       <View style={styles.eventsHeader}>
         <Text allowFontScaling={false} style={styles.sectionLabel}>
