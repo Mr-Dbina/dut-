@@ -38,7 +38,7 @@ export default function SignInScreen() {
   return (
     <ThemedView style={styles.container}>
       <SafeAreaView style={styles.inner}>
-        <ThemedText type="subtitle">Dute</ThemedText>
+        <ThemedText type="subtitle">Duté</ThemedText>
         <ThemedText themeColor="textSecondary">Your PRE, DUTY and POST days in one calendar.</ThemedText>
 
         <Choice label="Continue with Google" onPress={() => run(signInWithGoogle)} disabled={busy} />
