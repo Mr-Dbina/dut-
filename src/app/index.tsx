@@ -1,23 +1,23 @@
-// Apple Calendar-style dark calendar screen: List, Compact, Stacked, Details + Year overview.
+// Apple Calendar-style calendar screen: List, Compact, Stacked, Details + Year overview.
 import { addMonths, format, parseISO, startOfMonth } from 'date-fns';
 import { StatusBar } from 'expo-status-bar';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { PanResponder, ScrollView, StyleSheet, Text, useColorScheme, View } from 'react-native';
+import Animated, { FadeIn, FadeInDown, FadeInUp, LinearTransition } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { BottomBar } from '@/components/calendar/bottom-bar';
 import { DayPanel } from '@/components/calendar/day-panel';
 import { EventSheet } from '@/components/calendar/event-sheet';
 import { CalendarHeader } from '@/components/calendar/header';
-import { Glyph } from '@/components/calendar/icons';
 import { MonthGrid } from '@/components/calendar/month-grid';
 import { MultiMonthView } from '@/components/calendar/multi-month-view';
-import { Pill } from '@/components/calendar/pills';
 import { LayersSheet, SearchSheet, UpcomingSheet } from '@/components/calendar/sheets';
 import { YearOverview } from '@/components/calendar/year-overview';
-import { Calendar } from '@/constants/calendar';
+import type { CalendarPalette } from '@/constants/calendar';
 import { statusOptions } from '@/constants/status';
+import { useCalendarTheme } from '@/hooks/use-calendar-theme';
 import { autoDayFor, manualDay } from '@/lib/day-status';
 import { DEPARTMENTS } from '@/lib/departments';
 import { groupEventsByDate, type DayEvent, type EventDraft } from '@/lib/event-plan';
@@ -26,10 +26,13 @@ import { auth, signOut } from '@/lib/firebase';
 import { cancelEventAlert, rescheduleReminders, syncEventAlert } from '@/lib/reminders';
 import { loadDays, setDayStatus, type DayDoc } from '@/lib/schedule';
 import { useSession } from '@/lib/session';
-import { DEFAULT_LAYERS, DEFAULT_VIEW_MODE, monthLabel, type Layers, type ViewMode } from '@/lib/calendar-view';
+import { DEFAULT_LAYERS, DEFAULT_VIEW_MODE, type Layers, type ViewMode } from '@/lib/calendar-view';
 
 export default function HomeScreen() {
   const { user, profile, daysVersion } = useSession();
+  const theme = useCalendarTheme();
+  const scheme = useColorScheme();
+  const styles = useMemo(() => makeStyles(theme), [theme]);
   const [days, setDays] = useState<{ date: string; day: DayDoc }[]>([]);
   const [events, setEvents] = useState<DayEvent[]>([]);
   const today = format(new Date(), 'yyyy-MM-dd');
@@ -39,6 +42,7 @@ export default function HomeScreen() {
   const [layers, setLayers] = useState<Layers>(DEFAULT_LAYERS);
   const [yearView, setYearView] = useState(false);
   const [overviewYear, setOverviewYear] = useState(() => new Date().getFullYear());
+  const [monthDir, setMonthDir] = useState(1);
   const [menuOpen, setMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [layersOpen, setLayersOpen] = useState(false);
@@ -76,10 +80,37 @@ export default function HomeScreen() {
 
   const goToday = useCallback(() => {
     const now = new Date();
+    setMonthDir(1);
     setMonth(startOfMonth(now));
     setSelectedDate(format(now, 'yyyy-MM-dd'));
     setYearView(false);
   }, []);
+
+  const changeMonth = useCallback(
+    (delta: number) => {
+      setMonthDir(delta);
+      const next = addMonths(month, delta);
+      setMonth(next);
+      const selected = parseISO(selectedDate);
+      if (selected.getFullYear() !== next.getFullYear() || selected.getMonth() !== next.getMonth()) {
+        setSelectedDate(format(next, 'yyyy-MM-dd'));
+      }
+    },
+    [month, selectedDate],
+  );
+
+  const panResponder = useMemo(
+    () =>
+      PanResponder.create({
+        onMoveShouldSetPanResponderCapture: (_, g) =>
+          Math.abs(g.dy) > 18 && Math.abs(g.dy) > Math.abs(g.dx) * 1.4,
+        onPanResponderRelease: (_, g) => {
+          if (g.dy < -48) changeMonth(1);
+          else if (g.dy > 48) changeMonth(-1);
+        },
+      }),
+    [changeMonth],
+  );
 
   // Writes one day, updates the grid, and reschedules reminders. Reminders are a no-op on web.
   const saveShift = useCallback(
@@ -152,7 +183,7 @@ export default function HomeScreen() {
 
   return (
     <View style={styles.container}>
-      <StatusBar style="light" />
+      <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
       <SafeAreaView style={styles.safe} edges={['top', 'left', 'right']}>
         <CalendarHeader
           year={yearView ? overviewYear : month.getFullYear()}
@@ -172,68 +203,69 @@ export default function HomeScreen() {
           </Text>
         )}
 
-        <View style={styles.body}>
+        <Animated.View layout={LinearTransition.duration(220)} style={styles.body}>
           {yearView ? (
-            <YearOverview
-              year={overviewYear}
-              today={today}
-              todayMonth={new Date().getMonth()}
-              daysByDate={daysByDate}
-              layers={layers}
-              onPrevYear={() => setOverviewYear((y) => y - 1)}
-              onNextYear={() => setOverviewYear((y) => y + 1)}
-              onSelectMonth={(index) => {
-                const next = new Date(overviewYear, index, 1);
-                setMonth(next);
-                setSelectedDate(format(next, 'yyyy-MM-dd'));
-                setYearView(false);
-              }}
-            />
-          ) : viewMode === 'list' ? (
-            <ScrollView contentContainerStyle={styles.listContent} showsVerticalScrollIndicator={false}>
-              <View style={styles.monthNav}>
-                <Pill
-                  accessibilityLabel="Previous month"
-                  onPress={() => setMonth((m) => addMonths(m, -1))}
-                  style={styles.navPill}>
-                  <Glyph name="left" color={Calendar.label} size={22} bold />
-                </Pill>
-                <Text allowFontScaling={false} style={styles.monthTitle}>
-                  {monthLabel(month)}
-                </Text>
-                <Pill
-                  accessibilityLabel="Next month"
-                  onPress={() => setMonth((m) => addMonths(m, 1))}
-                  style={styles.navPill}>
-                  <Glyph name="right" color={Calendar.label} size={22} bold />
-                </Pill>
-              </View>
-              <MonthGrid
-                month={month}
-                mode="list"
-                daysByDate={daysByDate}
-                eventsByDate={eventsByDate}
-                selected={selectedDate}
+            <Animated.View key={`year-${overviewYear}`} entering={FadeIn.duration(220)} style={styles.flex}>
+              <YearOverview
+                year={overviewYear}
                 today={today}
+                todayMonth={new Date().getMonth()}
+                daysByDate={daysByDate}
                 layers={layers}
-                onSelect={setSelectedDate}
-                showWeekdays
-              />
-              <DayPanel
-                date={selectedDate}
-                day={selectedDay}
-                events={selectedEvents}
-                options={options}
-                saving={savingShift}
-                onOverride={(status) => saveShift(selectedDate, manualDay(status))}
-                onUseRotation={useRotation}
-                onEditEvent={(event) => setEventSheet({ date: format(event.startsAt, 'yyyy-MM-dd'), event })}
-                onDeleteEvent={(event) => {
-                  removeEvent(event).catch(() => {});
+                onPrevYear={() => setOverviewYear((y) => y - 1)}
+                onNextYear={() => setOverviewYear((y) => y + 1)}
+                onSelectMonth={(index) => {
+                  const next = new Date(overviewYear, index, 1);
+                  setMonthDir(1);
+                  setMonth(next);
+                  setSelectedDate(format(next, 'yyyy-MM-dd'));
+                  setYearView(false);
                 }}
-                onAddEvent={() => setEventSheet({ date: selectedDate, event: null })}
               />
-            </ScrollView>
+            </Animated.View>
+          ) : viewMode === 'list' ? (
+            <Animated.View key="list-view" entering={FadeIn.duration(200)} style={styles.flex}>
+              <ScrollView contentContainerStyle={styles.listContent} showsVerticalScrollIndicator={false}>
+                <Animated.Text
+                  key={`month-title-${monthKey}`}
+                  entering={monthDir > 0 ? FadeInDown.duration(200) : FadeInUp.duration(200)}
+                  allowFontScaling={false}
+                  style={styles.monthTitle}>
+                  {format(month, 'MMMM')}
+                </Animated.Text>
+                <Animated.View
+                  key={`month-grid-${monthKey}`}
+                  entering={monthDir > 0 ? FadeInDown.duration(220) : FadeInUp.duration(220)}
+                  style={styles.monthWrap}
+                  {...panResponder.panHandlers}>
+                  <MonthGrid
+                    month={month}
+                    mode="list"
+                    daysByDate={daysByDate}
+                    eventsByDate={eventsByDate}
+                    selected={selectedDate}
+                    today={today}
+                    layers={layers}
+                    onSelect={setSelectedDate}
+                    showWeekdays
+                  />
+                </Animated.View>
+                <DayPanel
+                  date={selectedDate}
+                  day={selectedDay}
+                  events={selectedEvents}
+                  options={options}
+                  saving={savingShift}
+                  onOverride={(status) => saveShift(selectedDate, manualDay(status))}
+                  onUseRotation={useRotation}
+                  onEditEvent={(event) => setEventSheet({ date: format(event.startsAt, 'yyyy-MM-dd'), event })}
+                  onDeleteEvent={(event) => {
+                    removeEvent(event).catch(() => {});
+                  }}
+                  onAddEvent={() => setEventSheet({ date: selectedDate, event: null })}
+                />
+              </ScrollView>
+            </Animated.View>
           ) : (
             <MultiMonthView
               key={`${viewMode}-${monthKey}`}
@@ -247,7 +279,7 @@ export default function HomeScreen() {
               onSelect={setSelectedDate}
             />
           )}
-        </View>
+        </Animated.View>
 
         <BottomBar
           onToday={goToday}
@@ -310,20 +342,23 @@ export default function HomeScreen() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: Calendar.canvas },
-  safe: { flex: 1, backgroundColor: Calendar.canvas },
-  body: { flex: 1 },
-  error: { color: Calendar.today, fontSize: 13, fontWeight: '600', paddingHorizontal: 16, paddingBottom: 4 },
-  listContent: { paddingBottom: 130 },
-  monthNav: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 12,
-    paddingTop: 2,
-    paddingBottom: 4,
-  },
-  navPill: { paddingHorizontal: 10 },
-  monthTitle: { color: Calendar.label, fontSize: 24, fontWeight: '800', letterSpacing: -0.4 },
-});
+function makeStyles(theme: CalendarPalette) {
+  return StyleSheet.create({
+    container: { flex: 1, backgroundColor: theme.canvas },
+    safe: { flex: 1, backgroundColor: theme.canvas },
+    flex: { flex: 1 },
+    body: { flex: 1 },
+    error: { color: theme.today, fontSize: 13, fontWeight: '600', paddingHorizontal: 16, paddingBottom: 4 },
+    listContent: { paddingBottom: 130 },
+    monthTitle: {
+      color: theme.label,
+      fontSize: 28,
+      fontWeight: '800',
+      letterSpacing: -0.5,
+      paddingHorizontal: 20,
+      paddingTop: 2,
+      paddingBottom: 4,
+    },
+    monthWrap: { paddingHorizontal: 8 },
+  });
+}

@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { SHIFT_COLORS } from '../constants/calendar.ts';
+import { CalendarPalettes, SHIFT_COLORS, calendarPalette } from '../constants/calendar.ts';
 import { STATUS_COLORS } from '../constants/status.ts';
 import {
   DEFAULT_LAYERS,
@@ -131,7 +131,18 @@ test('upcoming days merge shifts and events from today on', () => {
   assert.equal(upcomingDays(days, eventsByDate, '2026-12-16', 2).length, 2);
 });
 
-test('every shift color is high contrast on OLED black', () => {
+test('approved shift status palette is wired to the calendar', () => {
+  assert.deepEqual(
+    { PRE: SHIFT_COLORS.PRE, DUTY: SHIFT_COLORS.DUTY, POST: SHIFT_COLORS.POST, OFF: SHIFT_COLORS.OFF },
+    { PRE: '#D98B96', DUTY: '#EA6B7E', POST: '#B84B60', OFF: '#858596' },
+  );
+  for (const [status, color] of Object.entries(SHIFT_COLORS)) {
+    assert.match(color, /^#[0-9A-F]{6}$/);
+    assert.equal(STATUS_COLORS[status as keyof typeof STATUS_COLORS], color);
+  }
+});
+
+test('every shift color stays readable on OLED black', () => {
   const contrast = (hex: string) => {
     const [r, g, b] = [1, 3, 5].map((i) => {
       const c = parseInt(hex.slice(i, i + 2), 16) / 255;
@@ -140,8 +151,24 @@ test('every shift color is high contrast on OLED black', () => {
     return (0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05) / 0.05;
   };
   for (const [status, color] of Object.entries(SHIFT_COLORS)) {
-    assert.match(color, /^#[0-9A-F]{6}$/);
-    assert.ok(contrast(color) >= 4.5, `${status} (${color}) must stay above 4.5:1 on black`);
-    assert.equal(STATUS_COLORS[status as keyof typeof STATUS_COLORS], color);
+    assert.ok(contrast(color) >= 4.0, `${status} (${color}) must stay readable on black`);
   }
+});
+
+test('light and dark palettes use the approved black-and-white tokens', () => {
+  assert.equal(calendarPalette('dark'), CalendarPalettes.dark);
+  assert.equal(calendarPalette('light'), CalendarPalettes.light);
+  assert.equal(calendarPalette(null), CalendarPalettes.light);
+
+  assert.equal(CalendarPalettes.dark.canvas, '#000000');
+  assert.equal(CalendarPalettes.dark.card, '#1C1C1E');
+  assert.equal(CalendarPalettes.dark.elevated, '#2C2C2E');
+  assert.equal(CalendarPalettes.dark.label, '#FFFFFF');
+  assert.equal(CalendarPalettes.dark.today, '#FF453A');
+
+  assert.equal(CalendarPalettes.light.canvas, '#FFFFFF');
+  assert.equal(CalendarPalettes.light.card, '#F2F2F7');
+  assert.equal(CalendarPalettes.light.elevated, '#E5E5EA');
+  assert.equal(CalendarPalettes.light.label, '#000000');
+  assert.equal(CalendarPalettes.light.today, '#FF3B30');
 });

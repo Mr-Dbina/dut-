@@ -1,18 +1,19 @@
-// Dark grouped sheets: Calendars/Layers + rotation summary, Search, and Upcoming reminders.
+// Grouped sheets: Calendars/Layers + rotation summary, Search, and Upcoming reminders.
 import { format, parseISO } from 'date-fns';
 import { useMemo, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Calendar, SHIFT_COLORS } from '@/constants/calendar';
+import { SHIFT_COLORS, type CalendarPalette } from '@/constants/calendar';
 import { STATUS_COLORS, STATUS_LABELS } from '@/constants/status';
+import { useCalendarTheme } from '@/hooks/use-calendar-theme';
 import {
+  eventTimeLabel,
   searchDays,
   searchEvents,
   upcomingDays,
   type Layers,
 } from '@/lib/calendar-view';
-import { eventTimeLabel } from '@/lib/calendar-view';
 import type { DayEvent } from '@/lib/event-plan';
 import type { DayDoc, DayStatus, Profile } from '@/lib/schedule';
 
@@ -20,6 +21,8 @@ import { Glyph, SearchIcon } from './icons';
 import { Badge, Dot, Pill, TOUCH } from './pills';
 
 function SheetHeader({ title, onClose, closeLabel = 'Done' }: { title: string; onClose: () => void; closeLabel?: string }) {
+  const theme = useCalendarTheme();
+  const styles = useMemo(() => makeStyles(theme), [theme]);
   return (
     <View style={styles.sheetHeader}>
       <Text allowFontScaling={false} style={styles.sheetTitle}>
@@ -49,7 +52,9 @@ type LayersProps = {
   onSignOut: () => void;
 };
 
-function Toggle({ on, label, color = Calendar.event, onPress }: { on: boolean; label: string; color?: string; onPress: () => void }) {
+function Toggle({ on, label, color, onPress }: { on: boolean; label: string; color: string; onPress: () => void }) {
+  const theme = useCalendarTheme();
+  const styles = useMemo(() => makeStyles(theme), [theme]);
   return (
     <Pressable
       accessibilityRole="checkbox"
@@ -58,7 +63,7 @@ function Toggle({ on, label, color = Calendar.event, onPress }: { on: boolean; l
       onPress={onPress}
       style={({ pressed }) => [styles.toggle, pressed && styles.pressed]}>
       <View style={[styles.checkbox, on && { backgroundColor: color, borderColor: color }]}>
-        {on && <Glyph name="check" color="#000000" size={14} bold />}
+        {on && <Glyph name="check" color="#FFFFFF" size={14} bold />}
       </View>
     </Pressable>
   );
@@ -77,6 +82,8 @@ export function LayersSheet({
   onSignOut,
 }: LayersProps) {
   const insets = useSafeAreaInsets();
+  const theme = useCalendarTheme();
+  const styles = useMemo(() => makeStyles(theme), [theme]);
   const cycle = profile?.cycle;
   const summary = profile
     ? `${profile.position}${deptName ? ` \u00b7 ${deptName}` : ''}`
@@ -117,6 +124,7 @@ export function LayersSheet({
                 <Toggle
                   on={layers.shifts}
                   label="Show clinical shifts"
+                  color={theme.label}
                   onPress={() => onLayersChange({ ...layers, shifts: !layers.shifts })}
                 />
               </View>
@@ -127,7 +135,7 @@ export function LayersSheet({
                     Personal Events
                   </Text>
                   <View style={styles.legendItem}>
-                    <Dot color={Calendar.event} size={7} />
+                    <Dot color={theme.event} size={7} />
                     <Text allowFontScaling={false} style={styles.legendText}>
                       Events &amp; reminders
                     </Text>
@@ -136,7 +144,7 @@ export function LayersSheet({
                 <Toggle
                   on={layers.events}
                   label="Show personal events"
-                  color={Calendar.event}
+                  color={theme.event}
                   onPress={() => onLayersChange({ ...layers, events: !layers.events })}
                 />
               </View>
@@ -163,7 +171,7 @@ export function LayersSheet({
                 <Text allowFontScaling={false} style={[styles.rowTitle, styles.actionText]}>
                   Edit Rotation
                 </Text>
-                <Glyph name="right" color={Calendar.labelSecondary} size={22} bold />
+                <Glyph name="right" color={theme.labelSecondary} size={22} bold />
               </Pressable>
             </View>
 
@@ -200,6 +208,8 @@ type SearchProps = {
 // Mounted only while open, so the query starts empty every time.
 export function SearchSheet({ events, days, onClose, onPick }: SearchProps) {
   const insets = useSafeAreaInsets();
+  const theme = useCalendarTheme();
+  const styles = useMemo(() => makeStyles(theme), [theme]);
   const [query, setQuery] = useState('');
 
   const eventHits = useMemo(() => searchEvents(events, query), [events, query]);
@@ -211,20 +221,20 @@ export function SearchSheet({ events, days, onClose, onPick }: SearchProps) {
       <View style={[styles.searchScreen, { paddingTop: insets.top + 8, paddingBottom: insets.bottom }]}>
         <View style={styles.searchBar}>
           <View style={styles.searchInputWrap}>
-            <SearchIcon color={Calendar.labelSecondary} size={16} />
+            <SearchIcon color={theme.labelSecondary} size={16} />
             <TextInput
               value={query}
               onChangeText={setQuery}
               autoFocus
               placeholder="Search events, shifts, dates"
-              placeholderTextColor={Calendar.labelSecondary}
-              selectionColor={Calendar.today}
+              placeholderTextColor={theme.labelSecondary}
+              selectionColor={theme.today}
               returnKeyType="search"
               style={styles.searchInput}
             />
             {query.length > 0 && (
               <Pressable accessibilityLabel="Clear search" onPress={() => setQuery('')} style={styles.clearButton}>
-                <Glyph name="close" color={Calendar.labelSecondary} size={18} bold />
+                <Glyph name="close" color={theme.labelSecondary} size={18} bold />
               </Pressable>
             )}
           </View>
@@ -262,7 +272,7 @@ export function SearchSheet({ events, days, onClose, onPick }: SearchProps) {
                     accessibilityLabel={`Open ${e.title}`}
                     onPress={() => onPick(format(e.startsAt, 'yyyy-MM-dd'))}
                     style={({ pressed }) => [styles.searchRow, i > 0 && styles.rowTopDivider, pressed && styles.rowPressed]}>
-                    <Dot color={Calendar.event} size={8} />
+                    <Dot color={theme.event} size={8} />
                     <View style={styles.rowText}>
                       <Text allowFontScaling={false} style={styles.rowTitle} numberOfLines={1}>
                         {e.title}
@@ -322,6 +332,8 @@ type UpcomingProps = {
 
 export function UpcomingSheet({ visible, days, eventsByDate, today, onClose, onPick }: UpcomingProps) {
   const insets = useSafeAreaInsets();
+  const theme = useCalendarTheme();
+  const styles = useMemo(() => makeStyles(theme), [theme]);
   const items = useMemo(() => upcomingDays(days, eventsByDate, today, 8), [days, eventsByDate, today]);
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
@@ -373,90 +385,92 @@ export function UpcomingSheet({ visible, days, eventsByDate, today, onClose, onP
   );
 }
 
-const styles = StyleSheet.create({
-  backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: Calendar.scrim },
-  sheet: {
-    maxHeight: '86%',
-    backgroundColor: Calendar.card,
-    borderTopLeftRadius: 22,
-    borderTopRightRadius: 22,
-    paddingHorizontal: 16,
-    paddingTop: 12,
-  },
-  sheetHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingBottom: 6 },
-  sheetTitle: { color: Calendar.label, fontSize: 20, fontWeight: '800' },
-  donePill: { paddingHorizontal: 16, backgroundColor: Calendar.elevated },
-  doneText: { color: Calendar.today, fontSize: 15, fontWeight: '700' },
-  groupLabel: {
-    color: Calendar.labelSecondary,
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 0.8,
-    paddingHorizontal: 10,
-    paddingTop: 16,
-    paddingBottom: 6,
-  },
-  group: { backgroundColor: Calendar.elevated, borderRadius: 14, overflow: 'hidden' },
-  row: {
-    minHeight: 52,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 12,
-  },
-  rowPressed: { backgroundColor: 'rgba(255,255,255,0.06)' },
-  rowText: { flex: 1, gap: 2 },
-  rowTitle: { color: Calendar.label, fontSize: 15, fontWeight: '600' },
-  rowSub: { color: Calendar.labelSecondary, fontSize: 12 },
-  actionText: { color: Calendar.label },
-  destructive: { color: Calendar.today },
-  divider: { height: StyleSheet.hairlineWidth, backgroundColor: Calendar.separator, marginLeft: 12 },
-  rowTopDivider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: Calendar.separator },
-  infoBlock: { paddingHorizontal: 12, paddingVertical: 12, gap: 3 },
-  legendRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, paddingTop: 3 },
-  legendItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  legendText: { color: Calendar.labelSecondary, fontSize: 11, fontWeight: '600' },
-  toggle: { width: TOUCH, height: TOUCH, alignItems: 'center', justifyContent: 'center' },
-  checkbox: {
-    width: 24,
-    height: 24,
-    borderRadius: 999,
-    borderWidth: 1.5,
-    borderColor: Calendar.labelTertiary,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  pressed: { opacity: 0.6 },
+function makeStyles(theme: CalendarPalette) {
+  return StyleSheet.create({
+    backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: theme.scrim },
+    sheet: {
+      maxHeight: '86%',
+      backgroundColor: theme.card,
+      borderTopLeftRadius: 22,
+      borderTopRightRadius: 22,
+      paddingHorizontal: 16,
+      paddingTop: 12,
+    },
+    sheetHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingBottom: 6 },
+    sheetTitle: { color: theme.label, fontSize: 20, fontWeight: '800' },
+    donePill: { paddingHorizontal: 16, backgroundColor: theme.elevated },
+    doneText: { color: theme.today, fontSize: 15, fontWeight: '700' },
+    groupLabel: {
+      color: theme.labelSecondary,
+      fontSize: 11,
+      fontWeight: '700',
+      letterSpacing: 0.8,
+      paddingHorizontal: 10,
+      paddingTop: 16,
+      paddingBottom: 6,
+    },
+    group: { backgroundColor: theme.elevated, borderRadius: 14, overflow: 'hidden' },
+    row: {
+      minHeight: 52,
+      paddingHorizontal: 12,
+      paddingVertical: 8,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 12,
+    },
+    rowPressed: { backgroundColor: theme.pressed },
+    rowText: { flex: 1, gap: 2 },
+    rowTitle: { color: theme.label, fontSize: 15, fontWeight: '600' },
+    rowSub: { color: theme.labelSecondary, fontSize: 12 },
+    actionText: { color: theme.label },
+    destructive: { color: theme.today },
+    divider: { height: StyleSheet.hairlineWidth, backgroundColor: theme.separator, marginLeft: 12 },
+    rowTopDivider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: theme.separator },
+    infoBlock: { paddingHorizontal: 12, paddingVertical: 12, gap: 3 },
+    legendRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, paddingTop: 3 },
+    legendItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+    legendText: { color: theme.labelSecondary, fontSize: 11, fontWeight: '600' },
+    toggle: { width: TOUCH, height: TOUCH, alignItems: 'center', justifyContent: 'center' },
+    checkbox: {
+      width: 24,
+      height: 24,
+      borderRadius: 999,
+      borderWidth: 1.5,
+      borderColor: theme.labelTertiary,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    pressed: { opacity: 0.6 },
 
-  searchScreen: { flex: 1, backgroundColor: Calendar.canvas, paddingHorizontal: 12 },
-  searchBar: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingBottom: 8 },
-  searchInputWrap: {
-    flex: 1,
-    minHeight: TOUCH,
-    borderRadius: 12,
-    backgroundColor: Calendar.card,
-    paddingHorizontal: 12,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  searchInput: { flex: 1, color: Calendar.label, fontSize: 16, paddingVertical: 8 },
-  clearButton: { width: 30, height: 40, alignItems: 'center', justifyContent: 'center' },
-  cancelButton: { minHeight: TOUCH, justifyContent: 'center', paddingHorizontal: 8 },
-  cancelText: { color: Calendar.today, fontSize: 16, fontWeight: '600' },
-  searchContent: { paddingBottom: 40 },
-  searchHint: { color: Calendar.labelSecondary, fontSize: 15, textAlign: 'center', paddingTop: 40, paddingHorizontal: 24, lineHeight: 22 },
-  searchRow: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 8 },
-  dateBadge: {
-    width: 42,
-    height: 44,
-    borderRadius: 10,
-    backgroundColor: Calendar.card,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  dateBadgeDay: { color: Calendar.label, fontSize: 17, fontWeight: '800', lineHeight: 20 },
-  dateBadgeMonth: { color: Calendar.labelSecondary, fontSize: 9, fontWeight: '700', letterSpacing: 0.5 },
-});
+    searchScreen: { flex: 1, backgroundColor: theme.canvas, paddingHorizontal: 12 },
+    searchBar: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingBottom: 8 },
+    searchInputWrap: {
+      flex: 1,
+      minHeight: TOUCH,
+      borderRadius: 12,
+      backgroundColor: theme.card,
+      paddingHorizontal: 12,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+    },
+    searchInput: { flex: 1, color: theme.label, fontSize: 16, paddingVertical: 8 },
+    clearButton: { width: 30, height: 40, alignItems: 'center', justifyContent: 'center' },
+    cancelButton: { minHeight: TOUCH, justifyContent: 'center', paddingHorizontal: 8 },
+    cancelText: { color: theme.today, fontSize: 16, fontWeight: '600' },
+    searchContent: { paddingBottom: 40 },
+    searchHint: { color: theme.labelSecondary, fontSize: 15, textAlign: 'center', paddingTop: 40, paddingHorizontal: 24, lineHeight: 22 },
+    searchRow: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12, paddingVertical: 8 },
+    dateBadge: {
+      width: 42,
+      height: 44,
+      borderRadius: 10,
+      backgroundColor: theme.card,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    dateBadgeDay: { color: theme.label, fontSize: 17, fontWeight: '800', lineHeight: 20 },
+    dateBadgeMonth: { color: theme.labelSecondary, fontSize: 9, fontWeight: '700', letterSpacing: 0.5 },
+  });
+}

@@ -1,7 +1,7 @@
 // Apple-style grouped New / Edit Event & Reminder sheet.
 import { DateTimePicker } from '@expo/ui/community/datetime-picker';
 import { addDays, format, parseISO } from 'date-fns';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   Modal,
   Pressable,
@@ -10,11 +10,15 @@ import {
   Switch,
   Text,
   TextInput,
+  useColorScheme,
   View,
 } from 'react-native';
+import Animated, { FadeIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Calendar, SHIFT_COLORS } from '@/constants/calendar';
+import type { CalendarPalette } from '@/constants/calendar';
+import { SHIFT_COLORS } from '@/constants/calendar';
+import { useCalendarTheme } from '@/hooks/use-calendar-theme';
 import {
   ALERT_OPTIONS,
   alertLabel,
@@ -52,6 +56,9 @@ function timeLabel(time: string): string {
 // Mounted only while open (keyed by parent), so initial state comes straight from props.
 export function EventSheet({ date, event, onClose, onSave, onDelete }: Props) {
   const insets = useSafeAreaInsets();
+  const theme = useCalendarTheme();
+  const scheme = useColorScheme();
+  const styles = useMemo(() => makeStyles(theme), [theme]);
   const initialStart = event ? format(event.startsAt, 'yyyy-MM-dd') : date;
   const initialStartTime = event ? format(event.startsAt, 'HH:mm') : '09:00';
   const [kind, setKind] = useState<string>(event?.kind === REMINDER_KIND ? REMINDER_KIND : EVENT_KIND);
@@ -139,7 +146,7 @@ export function EventSheet({ date, event, onClose, onSave, onDelete }: Props) {
     }
   };
 
-  const categoryColor = kind === REMINDER_KIND ? SHIFT_COLORS.POST : Calendar.event;
+  const categoryColor = kind === REMINDER_KIND ? SHIFT_COLORS.POST : theme.event;
   const canSave = title.trim().length > 0 && !saving;
 
   return (
@@ -147,7 +154,7 @@ export function EventSheet({ date, event, onClose, onSave, onDelete }: Props) {
       <View style={[styles.screen, { paddingTop: insets.top }]}>
         <View style={styles.header}>
           <Pill onPress={onClose} accessibilityLabel="Close event editor" style={styles.iconPill}>
-            <Glyph name="close" color={Calendar.label} size={22} bold />
+            <Glyph name="close" color={theme.label} size={22} bold />
           </Pill>
           <View style={styles.segment}>
             {[
@@ -179,160 +186,162 @@ export function EventSheet({ date, event, onClose, onSave, onDelete }: Props) {
           </Pill>
         </View>
 
-        <ScrollView
-          contentContainerStyle={[styles.content, { paddingBottom: Math.max(insets.bottom, 16) + 24 }]}
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}>
-          {error && (
-            <Text allowFontScaling={false} style={styles.error}>
-              {error}
-            </Text>
-          )}
-
-          <View style={styles.group}>
-            <TextInput
-              value={title}
-              onChangeText={setTitle}
-              placeholder={kind === REMINDER_KIND ? 'Reminder title' : 'Event title'}
-              placeholderTextColor={Calendar.labelTertiary}
-              maxLength={200}
-              returnKeyType="next"
-              style={styles.titleInput}
-            />
-            <View style={styles.divider} />
-            <TextInput
-              value={notes}
-              onChangeText={setNotes}
-              placeholder="Location / Notes"
-              placeholderTextColor={Calendar.labelTertiary}
-              maxLength={5000}
-              multiline
-              style={styles.notesInput}
-            />
-          </View>
-
-          <View style={styles.group}>
-            <View style={styles.row}>
-              <Text allowFontScaling={false} style={styles.rowLabel}>
-                All-day
+        <Animated.View entering={FadeIn.duration(200)} style={styles.flex}>
+          <ScrollView
+            contentContainerStyle={[styles.content, { paddingBottom: Math.max(insets.bottom, 16) + 24 }]}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}>
+            {error && (
+              <Text allowFontScaling={false} style={styles.error}>
+                {error}
               </Text>
-              <Switch
-                value={allDay}
-                onValueChange={setAllDay}
-                trackColor={{ false: Calendar.separator, true: Calendar.today }}
-                thumbColor="#FFFFFF"
-                ios_backgroundColor={Calendar.separator}
+            )}
+
+            <View style={styles.group}>
+              <TextInput
+                value={title}
+                onChangeText={setTitle}
+                placeholder={kind === REMINDER_KIND ? 'Reminder title' : 'Event title'}
+                placeholderTextColor={theme.labelTertiary}
+                maxLength={200}
+                returnKeyType="next"
+                style={styles.titleInput}
+              />
+              <View style={styles.divider} />
+              <TextInput
+                value={notes}
+                onChangeText={setNotes}
+                placeholder="Location / Notes"
+                placeholderTextColor={theme.labelTertiary}
+                maxLength={5000}
+                multiline
+                style={styles.notesInput}
               />
             </View>
-            <View style={styles.divider} />
-            <View style={styles.row}>
-              <Text allowFontScaling={false} style={styles.rowLabel}>
-                Starts
-              </Text>
-              <View style={styles.pillRow}>
-                <Pill
-                  accessibilityLabel="Change start date"
-                  onPress={() => setPicker('startDate')}
-                  style={styles.valuePill}>
-                  <Text allowFontScaling={false} style={styles.valueText}>
-                    {format(parseISO(startDate), 'EEE, MMM d')}
-                  </Text>
-                </Pill>
-                {!allDay && (
-                  <Pill
-                    accessibilityLabel="Change start time"
-                    onPress={() => setPicker('startTime')}
-                    style={[styles.valuePill, styles.timePill]}>
-                    <Text allowFontScaling={false} style={styles.valueText}>
-                      {timeLabel(startTime)}
-                    </Text>
-                  </Pill>
-                )}
-              </View>
-            </View>
-            <View style={styles.divider} />
-            <View style={styles.row}>
-              <Text allowFontScaling={false} style={styles.rowLabel}>
-                Ends
-              </Text>
-              <View style={styles.pillRow}>
-                <Pill
-                  accessibilityLabel={allDay ? 'All-day events end the next day' : 'Change end date'}
-                  onPress={() => !allDay && setPicker('endDate')}
-                  disabled={allDay}
-                  style={[styles.valuePill, allDay && styles.pillDisabled]}>
-                  <Text allowFontScaling={false} style={styles.valueText}>
-                    {format(parseISO(endDisplayDate), 'EEE, MMM d')}
-                  </Text>
-                </Pill>
-                {!allDay && (
-                  <Pill
-                    accessibilityLabel="Change end time"
-                    onPress={() => setPicker('endTime')}
-                    style={[styles.valuePill, styles.timePill]}>
-                    <Text allowFontScaling={false} style={styles.valueText}>
-                      {timeLabel(endTime)}
-                    </Text>
-                  </Pill>
-                )}
-              </View>
-            </View>
-          </View>
 
-          <View style={styles.group}>
-            <View style={styles.row}>
-              <Text allowFontScaling={false} style={styles.rowLabel}>
-                Repeat
-              </Text>
-              <Text allowFontScaling={false} style={styles.rowValue}>
-                Never
-              </Text>
-            </View>
-            <View style={styles.divider} />
-            <View style={styles.row}>
-              <Text allowFontScaling={false} style={styles.rowLabel}>
-                Category / Color
-              </Text>
-              <View style={styles.categoryValue}>
-                <View style={[styles.categoryDot, { backgroundColor: categoryColor }]} />
-                <Text allowFontScaling={false} style={styles.rowValue}>
-                  {kind === REMINDER_KIND ? 'Reminder' : 'Personal Event'}
-                </Text>
-              </View>
-            </View>
-            <View style={styles.divider} />
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Change alert timing"
-              onPress={() => setAlertOpen(true)}
-              style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}>
-              <Text allowFontScaling={false} style={styles.rowLabel}>
-                Alert
-              </Text>
-              <View style={styles.categoryValue}>
-                <Text allowFontScaling={false} style={styles.rowValue}>
-                  {alertLabel(alert)}
-                </Text>
-                <Glyph name="right" color={Calendar.labelSecondary} size={20} bold />
-              </View>
-            </Pressable>
-          </View>
-
-          {event && onDelete ? (
             <View style={styles.group}>
+              <View style={styles.row}>
+                <Text allowFontScaling={false} style={styles.rowLabel}>
+                  All-day
+                </Text>
+                <Switch
+                  value={allDay}
+                  onValueChange={setAllDay}
+                  trackColor={{ false: theme.separator, true: theme.today }}
+                  thumbColor="#FFFFFF"
+                  ios_backgroundColor={theme.separator}
+                />
+              </View>
+              <View style={styles.divider} />
+              <View style={styles.row}>
+                <Text allowFontScaling={false} style={styles.rowLabel}>
+                  Starts
+                </Text>
+                <View style={styles.pillRow}>
+                  <Pill
+                    accessibilityLabel="Change start date"
+                    onPress={() => setPicker('startDate')}
+                    style={styles.valuePill}>
+                    <Text allowFontScaling={false} style={styles.valueText}>
+                      {format(parseISO(startDate), 'EEE, MMM d')}
+                    </Text>
+                  </Pill>
+                  {!allDay && (
+                    <Pill
+                      accessibilityLabel="Change start time"
+                      onPress={() => setPicker('startTime')}
+                      style={[styles.valuePill, styles.timePill]}>
+                      <Text allowFontScaling={false} style={styles.valueText}>
+                        {timeLabel(startTime)}
+                      </Text>
+                    </Pill>
+                  )}
+                </View>
+              </View>
+              <View style={styles.divider} />
+              <View style={styles.row}>
+                <Text allowFontScaling={false} style={styles.rowLabel}>
+                  Ends
+                </Text>
+                <View style={styles.pillRow}>
+                  <Pill
+                    accessibilityLabel={allDay ? 'All-day events end the next day' : 'Change end date'}
+                    onPress={() => !allDay && setPicker('endDate')}
+                    disabled={allDay}
+                    style={[styles.valuePill, allDay && styles.pillDisabled]}>
+                    <Text allowFontScaling={false} style={styles.valueText}>
+                      {format(parseISO(endDisplayDate), 'EEE, MMM d')}
+                    </Text>
+                  </Pill>
+                  {!allDay && (
+                    <Pill
+                      accessibilityLabel="Change end time"
+                      onPress={() => setPicker('endTime')}
+                      style={[styles.valuePill, styles.timePill]}>
+                      <Text allowFontScaling={false} style={styles.valueText}>
+                        {timeLabel(endTime)}
+                      </Text>
+                    </Pill>
+                  )}
+                </View>
+              </View>
+            </View>
+
+            <View style={styles.group}>
+              <View style={styles.row}>
+                <Text allowFontScaling={false} style={styles.rowLabel}>
+                  Repeat
+                </Text>
+                <Text allowFontScaling={false} style={styles.rowValue}>
+                  Never
+                </Text>
+              </View>
+              <View style={styles.divider} />
+              <View style={styles.row}>
+                <Text allowFontScaling={false} style={styles.rowLabel}>
+                  Category / Color
+                </Text>
+                <View style={styles.categoryValue}>
+                  <View style={[styles.categoryDot, { backgroundColor: categoryColor }]} />
+                  <Text allowFontScaling={false} style={styles.rowValue}>
+                    {kind === REMINDER_KIND ? 'Reminder' : 'Personal Event'}
+                  </Text>
+                </View>
+              </View>
+              <View style={styles.divider} />
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="Delete event"
-                disabled={saving}
-                onPress={remove}
+                accessibilityLabel="Change alert timing"
+                onPress={() => setAlertOpen(true)}
                 style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}>
-                <Text allowFontScaling={false} style={[styles.rowLabel, styles.destructive]}>
-                  Delete {kind === REMINDER_KIND ? 'Reminder' : 'Event'}
+                <Text allowFontScaling={false} style={styles.rowLabel}>
+                  Alert
                 </Text>
+                <View style={styles.categoryValue}>
+                  <Text allowFontScaling={false} style={styles.rowValue}>
+                    {alertLabel(alert)}
+                  </Text>
+                  <Glyph name="right" color={theme.labelSecondary} size={20} bold />
+                </View>
               </Pressable>
             </View>
-          ) : null}
-        </ScrollView>
+
+            {event && onDelete ? (
+              <View style={styles.group}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Delete event"
+                  disabled={saving}
+                  onPress={remove}
+                  style={({ pressed }) => [styles.row, pressed && styles.rowPressed]}>
+                  <Text allowFontScaling={false} style={[styles.rowLabel, styles.destructive]}>
+                    Delete {kind === REMINDER_KIND ? 'Reminder' : 'Event'}
+                  </Text>
+                </Pressable>
+              </View>
+            ) : null}
+          </ScrollView>
+        </Animated.View>
 
         <Modal visible={!!picker} transparent animationType="fade" onRequestClose={() => setPicker(null)}>
           <View style={styles.pickerBackdrop}>
@@ -361,8 +370,8 @@ export function EventSheet({ date, event, onClose, onSave, onDelete }: Props) {
                   display={picker === 'startDate' || picker === 'endDate' ? 'inline' : 'spinner'}
                   presentation="inline"
                   is24Hour={false}
-                  accentColor={Calendar.today}
-                  themeVariant="dark"
+                  accentColor={theme.today}
+                  themeVariant={scheme === 'dark' ? 'dark' : 'light'}
                   minimumDate={picker === 'endDate' ? parseISO(startDate) : undefined}
                   onValueChange={onPickerChange}
                 />
@@ -393,7 +402,7 @@ export function EventSheet({ date, event, onClose, onSave, onDelete }: Props) {
                     <Text allowFontScaling={false} style={[styles.rowLabel, active && styles.alertActive]}>
                       {option.label}
                     </Text>
-                    {active && <Glyph name="check" color={Calendar.today} size={18} bold />}
+                    {active && <Glyph name="check" color={theme.today} size={18} bold />}
                   </Pressable>
                 );
               })}
@@ -405,75 +414,78 @@ export function EventSheet({ date, event, onClose, onSave, onDelete }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: Calendar.canvas },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    gap: 8,
-  },
-  iconPill: { paddingHorizontal: 0, width: TOUCH, backgroundColor: Calendar.card },
-  savePill: { backgroundColor: Calendar.today },
-  segment: {
-    flexDirection: 'row',
-    backgroundColor: Calendar.card,
-    borderRadius: 999,
-    padding: 2,
-  },
-  segmentItem: { minHeight: 36, paddingHorizontal: 18, borderRadius: 999, alignItems: 'center', justifyContent: 'center' },
-  segmentActive: { backgroundColor: Calendar.elevated },
-  segmentText: { color: Calendar.labelSecondary, fontSize: 14, fontWeight: '600' },
-  segmentTextActive: { color: Calendar.label, fontWeight: '700' },
-  content: { paddingHorizontal: 12, paddingTop: 10, gap: 14 },
-  error: { color: Calendar.today, fontSize: 13, fontWeight: '600', paddingHorizontal: 6 },
-  group: { backgroundColor: Calendar.card, borderRadius: 14, overflow: 'hidden' },
-  divider: { height: StyleSheet.hairlineWidth, backgroundColor: Calendar.separator, marginLeft: 14 },
-  titleInput: { color: Calendar.label, fontSize: 20, fontWeight: '700', paddingHorizontal: 14, paddingVertical: 12, minHeight: 52 },
-  notesInput: {
-    color: Calendar.label,
-    fontSize: 15,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    minHeight: 56,
-    textAlignVertical: 'top',
-  },
-  row: {
-    minHeight: 52,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 10,
-  },
-  rowPressed: { backgroundColor: 'rgba(255,255,255,0.06)' },
-  rowLabel: { color: Calendar.label, fontSize: 15, fontWeight: '500' },
-  rowValue: { color: Calendar.labelSecondary, fontSize: 15, fontWeight: '500' },
-  pillRow: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 },
-  valuePill: { paddingHorizontal: 12, backgroundColor: Calendar.elevated },
-  timePill: { paddingHorizontal: 10 },
-  pillDisabled: { opacity: 0.55 },
-  valueText: { color: Calendar.label, fontSize: 14, fontWeight: '600' },
-  categoryValue: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  categoryDot: { width: 9, height: 9, borderRadius: 999 },
-  destructive: { color: Calendar.today, fontWeight: '600' },
-  pickerBackdrop: { flex: 1, backgroundColor: Calendar.scrim, justifyContent: 'center', paddingHorizontal: 16 },
-  pickerCard: { backgroundColor: Calendar.card, borderRadius: 18, padding: 12 },
-  pickerHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingBottom: 6 },
-  pickerTitle: { color: Calendar.label, fontSize: 17, fontWeight: '700', paddingHorizontal: 6 },
-  donePill: { paddingHorizontal: 14, backgroundColor: Calendar.elevated },
-  doneText: { color: Calendar.today, fontSize: 14, fontWeight: '700' },
-  alertCard: { backgroundColor: Calendar.card, borderRadius: 18, padding: 6, maxHeight: '80%' },
-  alertRow: {
-    minHeight: 50,
-    paddingHorizontal: 12,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  alertDivider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: Calendar.separator },
-  alertActive: { color: Calendar.today, fontWeight: '700' },
-});
+function makeStyles(theme: CalendarPalette) {
+  return StyleSheet.create({
+    screen: { flex: 1, backgroundColor: theme.canvas },
+    flex: { flex: 1 },
+    header: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: 12,
+      paddingVertical: 6,
+      gap: 8,
+    },
+    iconPill: { paddingHorizontal: 0, width: TOUCH, backgroundColor: theme.card },
+    savePill: { backgroundColor: theme.today },
+    segment: {
+      flexDirection: 'row',
+      backgroundColor: theme.card,
+      borderRadius: 999,
+      padding: 2,
+    },
+    segmentItem: { minHeight: 36, paddingHorizontal: 18, borderRadius: 999, alignItems: 'center', justifyContent: 'center' },
+    segmentActive: { backgroundColor: theme.elevated },
+    segmentText: { color: theme.labelSecondary, fontSize: 14, fontWeight: '600' },
+    segmentTextActive: { color: theme.label, fontWeight: '700' },
+    content: { paddingHorizontal: 12, paddingTop: 10, gap: 14 },
+    error: { color: theme.today, fontSize: 13, fontWeight: '600', paddingHorizontal: 6 },
+    group: { backgroundColor: theme.card, borderRadius: 14, overflow: 'hidden' },
+    divider: { height: StyleSheet.hairlineWidth, backgroundColor: theme.separator, marginLeft: 14 },
+    titleInput: { color: theme.label, fontSize: 20, fontWeight: '700', paddingHorizontal: 14, paddingVertical: 12, minHeight: 52 },
+    notesInput: {
+      color: theme.label,
+      fontSize: 15,
+      paddingHorizontal: 14,
+      paddingVertical: 12,
+      minHeight: 56,
+      textAlignVertical: 'top',
+    },
+    row: {
+      minHeight: 52,
+      paddingHorizontal: 14,
+      paddingVertical: 8,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      gap: 10,
+    },
+    rowPressed: { backgroundColor: theme.pressed },
+    rowLabel: { color: theme.label, fontSize: 15, fontWeight: '500' },
+    rowValue: { color: theme.labelSecondary, fontSize: 15, fontWeight: '500' },
+    pillRow: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 },
+    valuePill: { paddingHorizontal: 12, backgroundColor: theme.elevated },
+    timePill: { paddingHorizontal: 10 },
+    pillDisabled: { opacity: 0.55 },
+    valueText: { color: theme.label, fontSize: 14, fontWeight: '600' },
+    categoryValue: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+    categoryDot: { width: 9, height: 9, borderRadius: 999 },
+    destructive: { color: theme.today, fontWeight: '600' },
+    pickerBackdrop: { flex: 1, backgroundColor: theme.scrim, justifyContent: 'center', paddingHorizontal: 16 },
+    pickerCard: { backgroundColor: theme.card, borderRadius: 18, padding: 12 },
+    pickerHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingBottom: 6 },
+    pickerTitle: { color: theme.label, fontSize: 17, fontWeight: '700', paddingHorizontal: 6 },
+    donePill: { paddingHorizontal: 14, backgroundColor: theme.elevated },
+    doneText: { color: theme.today, fontSize: 14, fontWeight: '700' },
+    alertCard: { backgroundColor: theme.card, borderRadius: 18, padding: 6, maxHeight: '80%' },
+    alertRow: {
+      minHeight: 50,
+      paddingHorizontal: 12,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+    },
+    alertDivider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: theme.separator },
+    alertActive: { color: theme.today, fontWeight: '700' },
+  });
+}

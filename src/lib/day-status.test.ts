@@ -39,11 +39,11 @@ test('OFF, AM, PM have labels, grid codes, colors and hours', () => {
   assert.equal(dayHours({ status: 'OFF' }), 'No duty hours');
 });
 
-test('PRE, DUTY, POST use high-contrast OLED colors', () => {
-  assert.equal(STATUS_COLORS.PRE, '#64D2FF');
-  assert.equal(STATUS_COLORS.DUTY, '#FF375F');
-  assert.equal(STATUS_COLORS.POST, '#FF9F0A'); // orange replaces the low-contrast mahogany
-  assert.equal(STATUS_COLORS.OFF, '#98989F');
+test('PRE, DUTY, POST, OFF use the approved rose and gray palette', () => {
+  assert.equal(STATUS_COLORS.PRE, '#D98B96');
+  assert.equal(STATUS_COLORS.DUTY, '#EA6B7E');
+  assert.equal(STATUS_COLORS.POST, '#B84B60');
+  assert.equal(STATUS_COLORS.OFF, '#858596');
   assert.equal(STATUS_SHORT_LABELS.POST, 'POST');
 });
 
