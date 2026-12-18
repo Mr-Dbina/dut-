@@ -6,7 +6,7 @@ import { Platform } from 'react-native';
 
 import { eventAlertFireAt, type DayEvent } from './event-plan.ts';
 import { planReminders } from './reminder-plan.ts';
-import { confirmDay, loadDays } from './schedule';
+import { confirmDay, loadDays, type DayDoc } from './schedule';
 
 const CATEGORY = 'day-status';
 const EVENT_CATEGORY = 'event-alert';
@@ -46,11 +46,11 @@ async function cancelCategory(category: string): Promise<void> {
   );
 }
 
-// Replaces all scheduled reminders with the next ones from Firestore. Returns how many were scheduled.
+// Replaces all scheduled reminders with the next ones from `days` (or Firestore). Returns how many were scheduled.
 // shortcut: Android 'bestEffort' delivery can arrive a few minutes late in battery saver; use 'alarmClock' if users report it.
-export async function rescheduleReminders(uid: string, reminderTime: string): Promise<number> {
+export async function rescheduleReminders(uid: string, reminderTime: string, days?: { date: string; day: DayDoc }[]): Promise<number> {
   if (!(await setup())) return 0;
-  const plan = planReminders(await loadDays(uid), reminderTime, new Date());
+  const plan = planReminders(days ?? (await loadDays(uid)), reminderTime, new Date());
   await cancelCategory(CATEGORY);
   for (const r of plan) {
     await Notifications.scheduleNotificationAsync({

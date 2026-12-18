@@ -3,7 +3,7 @@
 import { addDays, addMonths, addYears, differenceInCalendarDays, format, parseISO, subDays } from 'date-fns';
 
 import type { DayDoc, DayStatus, Profile } from './schedule.ts';
-import { expandCycle, type Cycle, type Shift, type WeekendMode } from './rotation.ts';
+import { expandCycle, type Cycle, type Modifier, type Shift, type WeekendMode } from './rotation.ts';
 
 export type DutyBlock = {
   id: string;
@@ -122,6 +122,30 @@ export function autoDaysToDrop(
     .filter((d) => d.day.source === 'auto' && d.date >= removed.startDate && d.date <= removed.endDate)
     .filter((d) => !blockForDate(remaining, d.date))
     .map((d) => d.date);
+}
+
+// Only the day docs a rotation save must change. Manual days are never touched; unchanged auto days
+// are skipped (keeps `confirmed`); auto days from `dropFrom` on that no block generates are deleted.
+export function diffAutoDays(
+  existing: { date: string; day: DayDoc }[],
+  desired: { date: string; status: DayStatus; modifier?: Modifier }[],
+  dropFrom: string,
+): { sets: { date: string; day: DayDoc }[]; deletes: string[]; next: { date: string; day: DayDoc }[] } {
+  const byDate = new Map(existing.map((e) => [e.date, e.day]));
+  const wanted = new Map(desired.map((d) => [d.date, d])); // later entries win a duplicate date
+  const sets: { date: string; day: DayDoc }[] = [];
+  for (const g of wanted.values()) {
+    const cur = byDate.get(g.date);
+    if (cur?.source === 'manual') continue;
+    if (cur && cur.status === g.status && cur.modifier === g.modifier) continue;
+    sets.push({ date: g.date, day: { status: g.status, source: 'auto', ...(g.modifier ? { modifier: g.modifier } : {}) } });
+  }
+  const deletes = existing
+    .filter((e) => e.day.source === 'auto' && e.date >= dropFrom && !wanted.has(e.date))
+    .map((e) => e.date);
+  const changed = new Set([...deletes, ...sets.map((s) => s.date)]);
+  const next = [...existing.filter((e) => !changed.has(e.date)), ...sets].sort((a, b) => a.date.localeCompare(b.date));
+  return { sets, deletes, next };
 }
 
 // Day entries with the given dates removed (cleared statuses).

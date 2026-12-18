@@ -2,7 +2,7 @@
 import { format } from 'date-fns';
 
 import { DEPARTMENTS } from './departments.ts';
-import { activeBlock, autoDaysToDrop, type DutyBlock } from './duty-blocks.ts';
+import { activeBlock, autoDaysToDrop, diffAutoDays, withoutDates, type DutyBlock } from './duty-blocks.ts';
 import { collection, db, deleteDoc, doc, getDoc, getDocs, setDoc, updateDoc, writeBatch } from './firebase';
 import { isPhHoliday } from './holidays-ph.ts';
 import { generateDays, generateShifts, type Cycle, type Modifier, type Shift, type WeekendMode } from './rotation.ts';
@@ -117,15 +117,18 @@ export async function saveRotation(uid: string, profile: Profile): Promise<numbe
   return generated.length;
 }
 
-// Writes a new or edited duty block, then regenerates only that block's days.
+type DayEntry = { date: string; day: DayDoc };
+
+// Plans a duty block save against the days already loaded: the new profile plus only the day docs that change.
 // The profile's top-level fields follow the active block so legacy readers keep working.
 // History before the active block's start is never deleted.
-export async function saveDutyBlock(uid: string, blocks: DutyBlock[], base: Profile): Promise<number> {
+export function planDutyBlockSave(
+  blocks: DutyBlock[],
+  base: Profile,
+  existing: DayEntry[],
+): { profile: Profile; sets: DayEntry[]; deletes: string[]; next: DayEntry[] } {
   const active = activeBlock(blocks, format(new Date(), 'yyyy-MM-dd')) ?? blocks[blocks.length - 1];
   if (!active) throw new Error('No duty block to save');
-
-  const existing = await loadDays(uid);
-  const manual = new Set(existing.filter((e) => e.day.source === 'manual').map((e) => e.date));
   const profile: Profile = {
     ...base,
     blocks,
@@ -137,26 +140,31 @@ export async function saveDutyBlock(uid: string, blocks: DutyBlock[], base: Prof
     anchorIndex: active.anchorIndex,
     ...(active.anchorShift ? { anchorShift: active.anchorShift } : {}),
   };
+  // Other blocks after the active one so they win an overlapping date, as the old write order did.
+  const ordered = [active, ...blocks.filter((b) => b.id !== active.id)];
+  const { sets, deletes, next } = diffAutoDays(existing, ordered.flatMap(generateBlockDays), active.anchorDate);
+  return { profile, sets, deletes, next };
+}
 
-  const saved = await saveRotation(uid, profile);
-
-  // Future blocks (department switches mid-year) get their days now without touching the rest.
-  const writes: { date: string; day: DayDoc }[] = [];
-  for (const block of blocks) {
-    if (block.id === active.id) continue;
-    for (const g of generateBlockDays(block)) {
-      if (manual.has(g.date)) continue;
-      writes.push({ date: g.date, day: { status: g.status, source: 'auto', ...(g.modifier ? { modifier: g.modifier } : {}) } });
-    }
-  }
-  for (let i = 0; i < writes.length; i += BATCH_LIMIT) {
+// Writes a profile (optional) plus day sets/deletes in as few batches as possible (one for normal saves).
+export async function commitDayChanges(uid: string, profile: Profile | null, sets: DayEntry[], deletes: string[]): Promise<void> {
+  type Op = (b: ReturnType<typeof writeBatch>) => void;
+  const ops: Op[] = [];
+  if (profile) ops.push((b) => b.set(doc(db, 'users', uid), profile));
+  for (const date of deletes) ops.push((b) => b.delete(doc(db, 'users', uid, 'days', date)));
+  for (const s of sets) ops.push((b) => b.set(doc(db, 'users', uid, 'days', s.date), s.day));
+  for (let i = 0; i < ops.length; i += BATCH_LIMIT) {
     const batch = writeBatch(db);
-    for (const w of writes.slice(i, i + BATCH_LIMIT)) {
-      batch.set(doc(db, 'users', uid, 'days', w.date), w.day);
-    }
+    ops.slice(i, i + BATCH_LIMIT).forEach((op) => op(batch));
     await batch.commit();
   }
-  return saved + writes.length;
+}
+
+// Writes a new or edited duty block. Pass `existing` (days already in memory) to skip the collection read.
+export async function saveDutyBlock(uid: string, blocks: DutyBlock[], base: Profile, existing?: DayEntry[]): Promise<number> {
+  const plan = planDutyBlockSave(blocks, base, existing ?? (await loadDays(uid)));
+  await commitDayChanges(uid, plan.profile, plan.sets, plan.deletes);
+  return plan.sets.length;
 }
 
 // Persists custom status identifier colors on the profile document.
@@ -193,13 +201,12 @@ export async function clearDayStatuses(uid: string, dates: string[]): Promise<vo
 
 // Removes a duty block from the profile and drops only the auto days it generated
 // that no remaining block covers. Manual overrides and other blocks' history stay.
-export async function deleteDutyBlock(
-  uid: string,
+export function planDutyBlockDelete(
   remaining: DutyBlock[],
   removed: DutyBlock,
   base: Profile,
-): Promise<void> {
-  const existing = await loadDays(uid);
+  existing: DayEntry[],
+): { profile: Profile; deletes: string[]; next: DayEntry[] } {
   const stale = autoDaysToDrop(existing, removed, remaining);
   const active = activeBlock(remaining, format(new Date(), 'yyyy-MM-dd')) ?? remaining[remaining.length - 1];
 
@@ -214,13 +221,5 @@ export async function deleteDutyBlock(
     profile.anchorIndex = active.anchorIndex;
     if (active.anchorShift) profile.anchorShift = active.anchorShift;
   }
-
-  type Op = (b: ReturnType<typeof writeBatch>) => void;
-  const ops: Op[] = [(b) => b.set(doc(db, 'users', uid), profile)];
-  for (const date of stale) ops.push((b) => b.delete(doc(db, 'users', uid, 'days', date)));
-  for (let i = 0; i < ops.length; i += BATCH_LIMIT) {
-    const batch = writeBatch(db);
-    ops.slice(i, i + BATCH_LIMIT).forEach((op) => op(batch));
-    await batch.commit();
-  }
+  return { profile, deletes: stale, next: withoutDates(existing, stale) };
 }

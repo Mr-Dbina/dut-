@@ -8,6 +8,7 @@ import {
   autoDaysToDrop,
   blockForDate,
   clearForwardDates,
+  diffAutoDays,
   durationLabel,
   endDateFromDuration,
   normalizeBlocks,
@@ -159,4 +160,32 @@ test('explicit empty blocks list means no duty (after deleting the last block)',
     blocks: [],
   };
   assert.deepEqual(normalizeBlocks(empty), []);
+});
+
+test('diffAutoDays writes only changed auto days, skips manual, drops stale from dropFrom', () => {
+  const existing = [
+    { date: '2026-01-01', day: { status: 'OFF' as const, source: 'auto' as const } }, // before dropFrom, not desired: kept
+    { date: '2026-02-01', day: { status: 'DUTY' as const, source: 'auto' as const, confirmed: true } }, // unchanged
+    { date: '2026-02-02', day: { status: 'PRE' as const, source: 'auto' as const } }, // changed
+    { date: '2026-02-03', day: manualDay('LEAVE') }, // manual: untouched
+    { date: '2026-02-09', day: { status: 'OFF' as const, source: 'auto' as const } }, // stale
+  ];
+  const desired = [
+    { date: '2026-02-01', status: 'DUTY' as const },
+    { date: '2026-02-02', status: 'POST' as const },
+    { date: '2026-02-03', status: 'PRE' as const },
+    { date: '2026-02-04', status: 'DUTY' as const },
+  ];
+  const { sets, deletes, next } = diffAutoDays(existing, desired, '2026-02-01');
+  assert.deepEqual(sets.map((s) => s.date), ['2026-02-02', '2026-02-04']);
+  assert.deepEqual(deletes, ['2026-02-09']);
+  assert.deepEqual(next.map((n) => n.date), ['2026-01-01', '2026-02-01', '2026-02-02', '2026-02-03', '2026-02-04']);
+  assert.equal(next[1].day.confirmed, true);
+  assert.equal(next[3].day.source, 'manual');
+});
+
+test('diffAutoDays is a no-op when nothing changed', () => {
+  const existing = [{ date: '2026-02-01', day: { status: 'DUTY' as const, source: 'auto' as const } }];
+  const { sets, deletes } = diffAutoDays(existing, [{ date: '2026-02-01', status: 'DUTY' }], '2026-01-01');
+  assert.equal(sets.length + deletes.length, 0);
 });

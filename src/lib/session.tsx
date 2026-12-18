@@ -11,6 +11,7 @@ type Session = {
   profile: Profile | null;
   loading: boolean;
   reloadProfile: () => Promise<void>;
+  setProfile: (profile: Profile | null) => void; // optimistic update after a local save
   daysVersion: number; // bumps when days change outside the current screen (e.g. confirmed from a notification)
   refreshDays: () => void;
 };
@@ -51,7 +52,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setProfile(loaded);
   }, [user]);
 
-  return <SessionContext.Provider value={{ user, profile, loading, reloadProfile, daysVersion, refreshDays }}>{children}</SessionContext.Provider>;
+  return <SessionContext.Provider value={{ user, profile, loading, reloadProfile, setProfile, daysVersion, refreshDays }}>{children}</SessionContext.Provider>;
 }
 
 export function useSession(): Session {

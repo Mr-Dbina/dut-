@@ -46,9 +46,10 @@ import { cancelEventAlert, rescheduleReminders, syncEventAlert } from '@/lib/rem
 import {
   clearDayStatus,
   clearDayStatuses,
-  deleteDutyBlock,
+  commitDayChanges,
   loadDays,
-  saveDutyBlock,
+  planDutyBlockDelete,
+  planDutyBlockSave,
   saveStatusColors,
   setDayStatus,
   setDayStatuses,
@@ -61,7 +62,7 @@ import { DEFAULT_LAYERS, DEFAULT_VIEW_MODE, type Layers, type ViewMode } from '@
 import type { EditScope } from '@/components/calendar/edit-status-sheet';
 
 export default function HomeScreen() {
-  const { user, profile, daysVersion, reloadProfile } = useSession();
+  const { user, profile, daysVersion, setProfile } = useSession();
   const theme = useCalendarTheme();
   const scheme = useColorScheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
@@ -82,7 +83,6 @@ export default function HomeScreen() {
   const [editStatusOpen, setEditStatusOpen] = useState(false);
   const [addMenuOpen, setAddMenuOpen] = useState(false);
   const [dutySheet, setDutySheet] = useState<{ block: DutyBlock | null } | null>(null);
-  const [savingShift, setSavingShift] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useFocusEffect(
@@ -234,124 +234,145 @@ export default function HomeScreen() {
   const selectedBlock = blockForDate(blocks, selectedDate);
   const selectedDeptName = DEPARTMENTS.find((d) => d.code === selectedBlock?.departmentCode)?.name;
 
+  // Firestore writes run after the UI updates. A rejected write rolls back; a stalled one (offline)
+  // stays queued in the native cache and syncs later, so the sheet never waits on the network.
+  const syncInBackground = useCallback((write: Promise<void>, rollback: () => void) => {
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (!settled) setError('Saved on this device. It will sync when the connection is back.');
+    }, 15000);
+    write
+      .then(() => setError((e) => (e?.startsWith('Saved on this device') ? null : e)))
+      .catch((e) => {
+        rollback();
+        setError(`Couldn't save: ${e instanceof Error ? e.message : String(e)}. Changes undone — try again.`);
+      })
+      .finally(() => {
+        settled = true;
+        clearTimeout(timer);
+      });
+  }, []);
+
+  // Shows the new days at once, reschedules reminders from them, and syncs the write in the background.
+  const applyDays = useCallback(
+    (next: { date: string; day: DayDoc }[], write: () => Promise<void>, rollback: () => void) => {
+      if (!user) return;
+      setDays(next);
+      if (profile) {
+        rescheduleReminders(user.uid, profile.reminderTime, next).catch((e) => console.warn('Reminders not scheduled', e));
+      }
+      syncInBackground(write(), rollback);
+    },
+    [user, profile, syncInBackground],
+  );
+
   // Applies an edit from the status sheet: one day only, or the cycle shifted from this date on.
   const applyEditStatus = useCallback(
-    async (nextStatus: DayStatus, scope: EditScope) => {
+    (nextStatus: DayStatus, scope: EditScope) => {
       if (!user) return;
-      setSavingShift(true);
       setError(null);
+      const prev = days;
       try {
+        let entries: { date: string; day: DayDoc }[];
         if (scope === 'day') {
-          await setDayStatus(user.uid, selectedDate, manualDay(nextStatus));
-          setDays((prev) =>
-            [...prev.filter((d) => d.date !== selectedDate), { date: selectedDate, day: manualDay(nextStatus) }].sort((a, b) =>
-              a.date.localeCompare(b.date),
-            ),
-          );
+          entries = [{ date: selectedDate, day: manualDay(nextStatus) }];
         } else {
           const block = blockForDate(blocks, selectedDate);
           if (!block) throw new Error('No duty block covers this date.');
-          const shifted = shiftCycleForward(block, selectedDate, nextStatus);
-          const entries = shifted.map((entry) => ({ date: entry.date, day: manualDay(entry.status) }));
-          await setDayStatuses(user.uid, entries);
-          const byDate = new Map(entries.map((entry) => [entry.date, entry.day]));
-          setDays((prev) =>
-            [...prev.filter((d) => !byDate.has(d.date)), ...entries]
-              .sort((a, b) => a.date.localeCompare(b.date)),
-          );
+          entries = shiftCycleForward(block, selectedDate, nextStatus).map((entry) => ({ date: entry.date, day: manualDay(entry.status) }));
         }
-        if (profile) await rescheduleReminders(user.uid, profile.reminderTime);
+        const byDate = new Set(entries.map((entry) => entry.date));
+        const next = [...prev.filter((d) => !byDate.has(d.date)), ...entries].sort((a, b) => a.date.localeCompare(b.date));
+        applyDays(
+          next,
+          () => (scope === 'day' ? setDayStatus(user.uid, selectedDate, entries[0].day) : setDayStatuses(user.uid, entries)),
+          () => setDays(prev),
+        );
         setEditStatusOpen(false);
       } catch (e) {
         setError(e instanceof Error ? e.message : String(e));
-      } finally {
-        setSavingShift(false);
       }
     },
-    [user, profile, blocks, selectedDate],
+    [user, days, blocks, selectedDate, applyDays],
   );
 
   // Clears the status from the sheet: just this day, or from this date through the block's end.
   const clearEditStatus = useCallback(
-    async (scope: EditScope) => {
+    (scope: EditScope) => {
       if (!user) return;
-      setSavingShift(true);
       setError(null);
+      const prev = days;
       try {
-        if (scope === 'day') {
-          await clearDayStatus(user.uid, selectedDate);
-          setDays((prev) => withoutDates(prev, [selectedDate]));
-        } else {
+        let dates = [selectedDate];
+        if (scope !== 'day') {
           const block = blockForDate(blocks, selectedDate);
           if (!block) throw new Error('No duty block covers this date.');
-          const dates = clearForwardDates(block, selectedDate);
-          if (dates.length > 0) await clearDayStatuses(user.uid, dates);
-          setDays((prev) => withoutDates(prev, dates));
+          dates = clearForwardDates(block, selectedDate);
         }
-        if (profile) await rescheduleReminders(user.uid, profile.reminderTime);
+        applyDays(
+          withoutDates(prev, dates),
+          () => (scope === 'day' ? clearDayStatus(user.uid, selectedDate) : dates.length > 0 ? clearDayStatuses(user.uid, dates) : Promise.resolve()),
+          () => setDays(prev),
+        );
         setEditStatusOpen(false);
       } catch (e) {
         setError(e instanceof Error ? e.message : String(e));
-      } finally {
-        setSavingShift(false);
       }
     },
-    [user, profile, blocks, selectedDate],
+    [user, days, blocks, selectedDate, applyDays],
   );
 
   // Saves a new/edited duty block. Existing blocks keep their history; overlaps are truncated.
+  // Only changed day docs are written, diffed against the days already on screen.
   const saveDuty = useCallback(
-    async (next: DutyBlock) => {
+    (next: DutyBlock) => {
       if (!user || !profile) return;
-      setSavingShift(true);
       setError(null);
+      const prevDays = days;
+      const prevProfile = profile;
       try {
         const existing = normalizeBlocks(profile);
         const isEdit = existing.some((b) => b.id === next.id);
         const nextBlocks = isEdit ? existing.map((b) => (b.id === next.id ? next : b)) : upsertBlock(existing, next);
-        await saveDutyBlock(user.uid, nextBlocks, {
-          ...profile,
-          statusColors: currentStatusColorOverrides(),
-        });
-        const loaded = await loadDays(user.uid);
-        setDays(loaded);
-        await reloadProfile();
-        await rescheduleReminders(user.uid, profile.reminderTime);
+        const plan = planDutyBlockSave(nextBlocks, { ...profile, statusColors: currentStatusColorOverrides() }, prevDays);
+        setProfile(plan.profile);
+        applyDays(
+          plan.next,
+          () => commitDayChanges(user.uid, plan.profile, plan.sets, plan.deletes),
+          () => {
+            setDays(prevDays);
+            setProfile(prevProfile);
+          },
+        );
         setDutySheet(null);
       } catch (e) {
         setError(e instanceof Error ? e.message : String(e));
-      } finally {
-        setSavingShift(false);
       }
     },
-    [user, profile, reloadProfile],
+    [user, profile, days, setProfile, applyDays],
   );
 
   // Deletes one duty block and its auto-generated days; other blocks and manual overrides stay.
   const removeDuty = useCallback(
-    async (target: DutyBlock) => {
+    (target: DutyBlock) => {
       if (!user || !profile) return;
-      setSavingShift(true);
       setError(null);
-      try {
-        const existing = normalizeBlocks(profile);
-        const remaining = existing.filter((b) => b.id !== target.id);
-        await deleteDutyBlock(user.uid, remaining, target, {
-          ...profile,
-          statusColors: currentStatusColorOverrides(),
-        });
-        const loaded = await loadDays(user.uid);
-        setDays(loaded);
-        await reloadProfile();
-        await rescheduleReminders(user.uid, profile.reminderTime);
-        setDutySheet(null);
-      } catch (e) {
-        setError(e instanceof Error ? e.message : String(e));
-      } finally {
-        setSavingShift(false);
-      }
+      const prevDays = days;
+      const prevProfile = profile;
+      const remaining = normalizeBlocks(profile).filter((b) => b.id !== target.id);
+      const plan = planDutyBlockDelete(remaining, target, { ...profile, statusColors: currentStatusColorOverrides() }, prevDays);
+      setProfile(plan.profile);
+      applyDays(
+        plan.next,
+        () => commitDayChanges(user.uid, plan.profile, [], plan.deletes),
+        () => {
+          setDays(prevDays);
+          setProfile(prevProfile);
+        },
+      );
+      setDutySheet(null);
     },
-    [user, profile, reloadProfile],
+    [user, profile, days, setProfile, applyDays],
   );
 
   const selectMonth = useCallback(
@@ -542,7 +563,6 @@ export default function HomeScreen() {
         date={selectedDate}
         current={selectedDay?.status}
         options={editStatusOptions(dept?.shiftMode)}
-        saving={savingShift}
         onClose={() => setEditStatusOpen(false)}
         onApply={applyEditStatus}
         onClear={clearEditStatus}
@@ -588,7 +608,6 @@ export default function HomeScreen() {
         visible={dutySheet !== null}
         block={dutySheet?.block}
         today={today}
-        saving={savingShift}
         onClose={() => setDutySheet(null)}
         onSave={saveDuty}
         onDelete={removeDuty}
