@@ -31,6 +31,7 @@ const CYCLES: { label: string; cycle: Cycle }[] = [
   { label: 'Every 3 days', cycle: { pre: 1, duty: 1, post: 1 } },
   { label: 'Every 4 days', cycle: { pre: 2, duty: 1, post: 1 } },
 ];
+const OFFICE_LABEL = 'Office hours';
 
 export function DutySheet({ visible, block, today, saving, onClose, onSave, onDelete }: Props) {
   const insets = useSafeAreaInsets();
@@ -41,6 +42,7 @@ export function DutySheet({ visible, block, today, saving, onClose, onSave, onDe
   const [startDate, setStartDate] = useState(block?.startDate ?? today);
   const [endDate, setEndDate] = useState(block?.endDate ?? format(addDays(parseISO(today), 29), 'yyyy-MM-dd'));
   const [cycle, setCycle] = useState<Cycle>(block?.cycle ?? { pre: 1, duty: 1, post: 1 });
+  const [office, setOffice] = useState(block?.pattern === 'office');
   const [error, setError] = useState<string | null>(null);
 
   // Parent remounts this via key whenever the sheet opens for a new or edited block.
@@ -61,6 +63,7 @@ export function DutySheet({ visible, block, today, saving, onClose, onSave, onDe
       anchorDate: startDate,
       anchorIndex: 0,
       ...(dept.shiftMode ? { anchorShift: block?.anchorShift ?? ('AM' as const) } : {}),
+      ...(office ? { pattern: 'office' as const } : {}),
     });
   };
 
@@ -115,6 +118,7 @@ export function DutySheet({ visible, block, today, saving, onClose, onSave, onDe
                     onPress={() => {
                       setDepartmentCode(d.code);
                       setCycle(d.defaultCycle);
+                      setOffice(false);
                     }}
                     style={({ pressed }) => [styles.chip, selected && styles.chipSelected, pressed && styles.pressed]}>
                     <Text allowFontScaling={false} style={[styles.chipText, selected && styles.chipTextSelected]}>
@@ -130,14 +134,18 @@ export function DutySheet({ visible, block, today, saving, onClose, onSave, onDe
             </Text>
             <View style={styles.chips}>
               {CYCLES.map((option) => {
-                const selected = option.cycle.pre === cycle.pre && option.cycle.duty === cycle.duty && option.cycle.post === cycle.post;
+                const selected =
+                  !office && option.cycle.pre === cycle.pre && option.cycle.duty === cycle.duty && option.cycle.post === cycle.post;
                 return (
                   <Pressable
                     key={option.label}
                     accessibilityRole="button"
                     accessibilityState={{ selected }}
                     accessibilityLabel={option.label}
-                    onPress={() => setCycle(option.cycle)}
+                    onPress={() => {
+                      setCycle(option.cycle);
+                      setOffice(false);
+                    }}
                     style={({ pressed }) => [styles.chip, selected && styles.chipSelected, pressed && styles.pressed]}>
                     <Text allowFontScaling={false} style={[styles.chipText, selected && styles.chipTextSelected]}>
                       {option.label}
@@ -145,7 +153,22 @@ export function DutySheet({ visible, block, today, saving, onClose, onSave, onDe
                   </Pressable>
                 );
               })}
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ selected: office }}
+                accessibilityLabel={`${OFFICE_LABEL}, Monday to Friday, 8 AM to 5 PM`}
+                onPress={() => setOffice(true)}
+                style={({ pressed }) => [styles.chip, office && styles.chipSelected, pressed && styles.pressed]}>
+                <Text allowFontScaling={false} style={[styles.chipText, office && styles.chipTextSelected]}>
+                  {OFFICE_LABEL}
+                </Text>
+              </Pressable>
             </View>
+            {office && (
+              <Text allowFontScaling={false} style={styles.helper}>
+                Mon–Fri · 8 AM–5 PM · Sat & Sun OFF
+              </Text>
+            )}
 
             <Text allowFontScaling={false} style={styles.groupLabel}>
               START DATE
@@ -244,6 +267,7 @@ function makeStyles(theme: CalendarPalette) {
     chipSelected: { backgroundColor: theme.elevated, borderColor: theme.label },
     chipText: { color: theme.label, fontSize: 13, fontWeight: '600' },
     chipTextSelected: { fontWeight: '800' },
+    helper: { color: theme.labelSecondary, fontSize: 12, fontWeight: '600' },
     error: { color: theme.today, fontSize: 13, fontWeight: '600' },
     saveButton: {
       minHeight: TOUCH,

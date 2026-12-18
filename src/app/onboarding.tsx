@@ -37,6 +37,7 @@ export default function OnboardingScreen() {
   const [position, setPosition] = useState<Position | null>(profile?.position ?? null);
   const [dept, setDept] = useState<Department | null>(DEPARTMENTS.find((d) => d.code === profile?.departmentCode) ?? null);
   const [cycle, setCycle] = useState<Cycle>(profile?.cycle ?? { pre: 1, duty: 1, post: 1 });
+  const [office, setOffice] = useState(profile ? activeBlock(normalizeBlocks(profile), today)?.pattern === 'office' : false);
   const [weekendMode, setWeekendMode] = useState<WeekendMode>(profile?.weekendMode ?? 'continuous');
   const [anchorIndex, setAnchorIndex] = useState<number | null>(null);
   const [anchorShift, setAnchorShift] = useState<Shift | null>(profile?.anchorShift ?? null);
@@ -48,7 +49,9 @@ export default function OnboardingScreen() {
     ? ['role', 'department', 'shift', 'end']
     : dept && !dept.autoCycle
       ? ['role', 'department', 'end']
-      : ['role', 'department', 'cycle', 'weekend', 'today', 'end'];
+      : office
+        ? ['role', 'department', 'cycle', 'end'] // office hours: weekday rule, no weekend or "today" step
+        : ['role', 'department', 'cycle', 'weekend', 'today', 'end'];
   const stepIndex = steps.indexOf(step);
   const seq = expandCycle(cycle);
 
@@ -74,6 +77,7 @@ export default function OnboardingScreen() {
   // Any cycle change invalidates the chosen "today" position.
   const changeCycle = (c: Cycle) => {
     setCycle(c);
+    setOffice(false);
     setAnchorIndex(null);
   };
   const setCycleField = (field: keyof Cycle, value: number) => changeCycle({ ...cycle, [field]: value });
@@ -109,6 +113,7 @@ export default function OnboardingScreen() {
         anchorDate: today,
         anchorIndex: anchorIndex ?? 0,
         ...(dept.shiftMode ? { anchorShift: anchorShift ?? 'AM' } : {}),
+        ...(office && !dept.shiftMode ? { pattern: 'office' as const } : {}),
       };
       const blocks = current ? existing.map((b) => (b.id === current.id ? next : b)) : [...existing, next];
       await saveDutyBlock(user.uid, blocks, base);
@@ -178,15 +183,24 @@ export default function OnboardingScreen() {
             <>
               <ThemedText type="subtitle">How long does each status last?</ThemedText>
               <View style={styles.wrap}>
-                <Choice label="Every 3 days" selected={cycle.pre === 1 && cycle.duty === 1 && cycle.post === 1} onPress={() => changeCycle({ pre: 1, duty: 1, post: 1 })} />
-                <Choice label="Every 4 days" selected={cycle.pre === 2 && cycle.duty === 1 && cycle.post === 1} onPress={() => changeCycle({ pre: 2, duty: 1, post: 1 })} />
+                <Choice label="Every 3 days" selected={!office && cycle.pre === 1 && cycle.duty === 1 && cycle.post === 1} onPress={() => changeCycle({ pre: 1, duty: 1, post: 1 })} />
+                <Choice label="Every 4 days" selected={!office && cycle.pre === 2 && cycle.duty === 1 && cycle.post === 1} onPress={() => changeCycle({ pre: 2, duty: 1, post: 1 })} />
+                <Choice label="Office hours" selected={office} onPress={() => setOffice(true)} />
               </View>
-              {stepper('pre', 'Pre-Duty days', [1, 2, 3])}
-              {stepper('duty', 'Duty days', [1, 2])}
-              {stepper('post', 'From-Duty days', [0, 1, 2])}
-              <ThemedText type="small" themeColor="textSecondary">
-                Cycle: {seq.join(' → ')}
-              </ThemedText>
+              {office ? (
+                <ThemedText type="small" themeColor="textSecondary">
+                  Mon–Fri · 8 AM–5 PM · Sat & Sun OFF
+                </ThemedText>
+              ) : (
+                <>
+                  {stepper('pre', 'Pre-Duty days', [1, 2, 3])}
+                  {stepper('duty', 'Duty days', [1, 2])}
+                  {stepper('post', 'From-Duty days', [0, 1, 2])}
+                  <ThemedText type="small" themeColor="textSecondary">
+                    Cycle: {seq.join(' → ')}
+                  </ThemedText>
+                </>
+              )}
             </>
           )}
 

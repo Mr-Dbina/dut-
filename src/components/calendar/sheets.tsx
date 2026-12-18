@@ -16,6 +16,7 @@ import {
   upcomingDays,
   type Layers,
 } from '@/lib/calendar-view';
+import { activeBlock, normalizeBlocks } from '@/lib/duty-blocks';
 import type { DayEvent } from '@/lib/event-plan';
 import type { DayDoc, DayStatus, Profile } from '@/lib/schedule';
 import { STATUS_COLOR_ROWS } from '@/lib/status-colors';
@@ -104,8 +105,11 @@ export function LayersSheet({
   const summary = profile
     ? `${profile.position}${deptName ? ` \u00b7 ${deptName}` : ''}`
     : 'No rotation configured';
+  const office = profile ? activeBlock(normalizeBlocks(profile), format(new Date(), 'yyyy-MM-dd'))?.pattern === 'office' : false;
   const detail = profile
-    ? cycle && shiftMode !== 'amPm'
+    ? office
+      ? `Mon\u2013Fri \u00b7 8 AM\u20135 PM \u00b7 until ${profile.rotationEnd}`
+      : cycle && shiftMode !== 'amPm'
       ? `${cycle.pre} PRE \u00b7 ${cycle.duty} DUTY \u00b7 ${cycle.post} FROM \u00b7 until ${profile.rotationEnd}`
       : `Until ${profile.rotationEnd}`
     : 'Set up a rotation to see shift statuses.';

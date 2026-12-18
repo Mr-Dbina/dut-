@@ -3,7 +3,7 @@
 import { DEPARTMENTS } from './departments.ts';
 import { blockForDate, normalizeBlocks } from './duty-blocks.ts';
 import { isPhHoliday } from './holidays-ph.ts';
-import { generateDays, generateShifts } from './rotation.ts';
+import { generateDays, generateOfficeDays, generateShifts } from './rotation.ts';
 import type { DayDoc, DayStatus, Profile } from './schedule.ts';
 
 export function manualDay(status: DayStatus): DayDoc {
@@ -20,7 +20,9 @@ export function autoDayFor(profile: Profile, date: string): DayDoc {
   const dept = DEPARTMENTS.find((d) => d.code === block.departmentCode);
   if (!dept) return off;
 
-  const generated = dept.shiftMode
+  const generated = block.pattern === 'office'
+    ? generateOfficeDays({ anchorDate: block.anchorDate, endDate: date })
+    : dept.shiftMode
     ? generateShifts({ anchorDate: block.anchorDate, anchorShift: block.anchorShift ?? 'AM', endDate: date })
     : dept.autoCycle
       ? generateDays({

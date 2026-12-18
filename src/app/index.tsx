@@ -466,6 +466,7 @@ export default function HomeScreen() {
                   day={selectedDay}
                   events={selectedEvents}
                   department={selectedDeptName}
+                  officeHours={selectedBlock?.pattern === 'office'}
                   onEditStatus={() => setEditStatusOpen(true)}
                   onEditEvent={editEvent}
                   onDeleteEvent={deleteEventFromPanel}

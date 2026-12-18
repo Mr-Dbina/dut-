@@ -76,9 +76,12 @@ export const MODIFIER_LABELS = {
   ONCE_RELIEVED: 'Once relieved',
 } as const;
 
-// Hours to show for a day, adjusted for Sunday/holiday overrides.
-export function dayHours(day: Pick<DayDoc, 'status' | 'modifier'>): string {
+export const OFFICE_HOURS = '8:00 AM – 5:00 PM';
+
+// Hours to show for a day, adjusted for Sunday/holiday overrides and office-hours blocks.
+export function dayHours(day: Pick<DayDoc, 'status' | 'modifier'>, office = false): string {
   if (day.modifier === 'OFF') return 'Off';
+  if (office && day.status === 'DUTY') return OFFICE_HOURS;
   if (day.status === 'POST' && day.modifier === 'ONCE_RELIEVED') return '7:00 AM – once relieved (~8:00–9:00 AM)';
   return STATUS_HOURS[day.status];
 }

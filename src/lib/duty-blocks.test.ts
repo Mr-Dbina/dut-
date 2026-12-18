@@ -3,7 +3,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { manualDay } from './day-status.ts';
+import { dayHours } from '../constants/status.ts';
+import { autoDayFor, manualDay } from './day-status.ts';
 import {
   autoDaysToDrop,
   blockForDate,
@@ -18,6 +19,7 @@ import {
   withoutDates,
   type DutyBlock,
 } from './duty-blocks.ts';
+import { generateOfficeDays } from './rotation.ts';
 import type { Profile } from './schedule.ts';
 
 const Q3 = { pre: 1, duty: 1, post: 1 };
@@ -188,4 +190,56 @@ test('diffAutoDays is a no-op when nothing changed', () => {
   const existing = [{ date: '2026-02-01', day: { status: 'DUTY' as const, source: 'auto' as const } }];
   const { sets, deletes } = diffAutoDays(existing, [{ date: '2026-02-01', status: 'DUTY' }], '2026-01-01');
   assert.equal(sets.length + deletes.length, 0);
+});
+
+// Office hours: Mon–Fri DUTY 8 AM – 5 PM, Sat & Sun OFF. Dec 1 2026 is a Tuesday.
+test('office hours: Mon–Fri DUTY, Sat–Sun OFF, mid-week start', () => {
+  const days = generateOfficeDays({ anchorDate: '2026-12-02', endDate: '2026-12-08' });
+  assert.deepEqual(
+    days.map((d) => `${d.date}:${d.status}`),
+    [
+      '2026-12-02:DUTY', // Wed
+      '2026-12-03:DUTY',
+      '2026-12-04:DUTY',
+      '2026-12-05:OFF', // Sat
+      '2026-12-06:OFF', // Sun
+      '2026-12-07:DUTY', // Mon
+      '2026-12-08:DUTY',
+    ],
+  );
+});
+
+test('office hours: weekend start still follows the real weekday', () => {
+  const days = generateOfficeDays({ anchorDate: '2026-12-06', endDate: '2026-12-12' });
+  assert.deepEqual(
+    days.map((d) => d.status),
+    ['OFF', 'DUTY', 'DUTY', 'DUTY', 'DUTY', 'DUTY', 'OFF'], // Sun … Sat
+  );
+});
+
+test('office hours: autoDayFor reads the block pattern; hours show 8 AM – 5 PM', () => {
+  const office = block({ startDate: '2026-12-05', anchorDate: '2026-12-05', pattern: 'office' });
+  const p = { blocks: [office] } as Profile;
+  assert.deepEqual(autoDayFor(p, '2026-12-05'), { status: 'OFF', source: 'auto' }); // Sat
+  assert.deepEqual(autoDayFor(p, '2026-12-07'), { status: 'DUTY', source: 'auto' }); // Mon
+  assert.equal(dayHours({ status: 'DUTY' }, true), '8:00 AM – 5:00 PM');
+  assert.equal(dayHours({ status: 'DUTY' }), '7:00 AM – 7:00 AM next day (24 hrs)');
+});
+
+test('office hours: diffAutoDays writes weekday DUTY and weekend OFF over an old cycle, manual kept', () => {
+  const existing = [
+    { date: '2026-12-04', day: { status: 'PRE' as const, source: 'auto' as const } },
+    { date: '2026-12-05', day: manualDay('LEAVE') },
+  ];
+  const desired = generateOfficeDays({ anchorDate: '2026-12-04', endDate: '2026-12-06' });
+  const { sets, deletes } = diffAutoDays(existing, desired, '2026-12-04');
+  assert.deepEqual(sets, [
+    { date: '2026-12-04', day: { status: 'DUTY', source: 'auto' } },
+    { date: '2026-12-06', day: { status: 'OFF', source: 'auto' } },
+  ]);
+  assert.deepEqual(deletes, []);
+});
+
+test('office hours: shift cycle forward is refused (no cycle to shift)', () => {
+  assert.throws(() => shiftCycleForward(block({ pattern: 'office' }), '2026-12-07', 'DUTY'), /Edit this day only/);
 });

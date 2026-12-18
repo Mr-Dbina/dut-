@@ -15,6 +15,9 @@ export type DutyBlock = {
   anchorDate: string;
   anchorIndex: number;
   anchorShift?: Shift;
+  // 'office' = Mon–Fri 8 AM – 5 PM, weekends OFF; cycle/weekendMode are then ignored but kept valid
+  // for the profile mirror. Absent = the PRE/DUTY/POST cycle, so older blocks need no migration.
+  pattern?: 'office';
 };
 
 export type DurationUnit = 'days' | 'months' | 'years';
@@ -161,6 +164,7 @@ export function shiftCycleForward(
   startDate: string,
   status: DayStatus,
 ): { date: string; status: DayStatus }[] {
+  if (block.pattern === 'office') throw new Error('Office hours follow the calendar week. Edit this day only.');
   const seq: DayStatus[] =
     status === 'AM' || status === 'PM' ? ['AM', 'PM'] : expandCycle(block.cycle);
   const index = seq.indexOf(status);

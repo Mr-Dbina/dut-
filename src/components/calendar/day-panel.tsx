@@ -21,6 +21,7 @@ type Props = {
   day?: DayDoc;
   events: DayEvent[];
   department?: string; // department that owned this date's duty block
+  officeHours?: boolean; // date's block uses the Office hours pattern
   onEditStatus: () => void;
   onEditEvent: (event: DayEvent) => void;
   onDeleteEvent: (event: DayEvent) => void;
@@ -34,6 +35,7 @@ export const DayPanel = memo(function DayPanel({
   day,
   events,
   department,
+  officeHours,
   onEditStatus,
   onEditEvent,
   onDeleteEvent,
@@ -59,7 +61,7 @@ export const DayPanel = memo(function DayPanel({
           </Text>
           <Text allowFontScaling={false} style={styles.subtitle} numberOfLines={2}>
             {day
-              ? `${department ? `${department} \u00b7 ` : ''}${STATUS_LABELS[day.status]} \u00b7 ${dayHours(day)}${
+              ? `${department ? `${department} \u00b7 ` : ''}${STATUS_LABELS[day.status]} \u00b7 ${dayHours(day, officeHours)}${
                   day.modifier ? ` \u00b7 ${MODIFIER_LABELS[day.modifier]}` : ''
                 }`
               : 'No shift saved for this day.'}

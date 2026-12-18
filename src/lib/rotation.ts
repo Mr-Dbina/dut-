@@ -82,3 +82,19 @@ export function generateShifts(opts: {
     status: (i % 2 === 0) === startIsPm ? 'PM' : 'AM',
   }));
 }
+
+// Office hours: Mon–Fri DUTY (8 AM – 5 PM), Sat & Sun OFF. Follows the real weekday, never a cycle index.
+export function generateOfficeDays(opts: {
+  anchorDate: string; // yyyy-MM-dd, first generated day
+  endDate: string; // yyyy-MM-dd, inclusive
+}): { date: string; status: 'DUTY' | 'OFF' }[] {
+  const start = parseISO(opts.anchorDate);
+  const total = differenceInCalendarDays(parseISO(opts.endDate), start) + 1;
+  if (total < 1) return [];
+  if (total > MAX_DAYS) throw new Error(`Rotation longer than ${MAX_DAYS} days`);
+  return Array.from({ length: total }, (_, i) => {
+    const d = addDays(start, i);
+    const dow = getDay(d); // 0 = Sunday, 6 = Saturday
+    return { date: format(d, 'yyyy-MM-dd'), status: dow === 0 || dow === 6 ? 'OFF' : 'DUTY' };
+  });
+}

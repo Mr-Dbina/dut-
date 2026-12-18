@@ -5,7 +5,7 @@ import { DEPARTMENTS } from './departments.ts';
 import { activeBlock, autoDaysToDrop, diffAutoDays, withoutDates, type DutyBlock } from './duty-blocks.ts';
 import { collection, db, deleteDoc, doc, getDoc, getDocs, setDoc, updateDoc, writeBatch } from './firebase';
 import { isPhHoliday } from './holidays-ph.ts';
-import { generateDays, generateShifts, type Cycle, type Modifier, type Shift, type WeekendMode } from './rotation.ts';
+import { generateDays, generateOfficeDays, generateShifts, type Cycle, type Modifier, type Shift, type WeekendMode } from './rotation.ts';
 import type { StatusColorOverrides } from './status-colors.ts';
 
 export const POSITIONS = ['Clerk', 'Intern', 'Resident', 'Fellow', 'Consultant', 'Other'] as const;
@@ -61,6 +61,7 @@ export async function setDayStatus(uid: string, date: string, day: DayDoc): Prom
 
 // Days a block generates, using its own department and rotation settings.
 export function generateBlockDays(block: DutyBlock): { date: string; status: DayStatus; modifier?: Modifier }[] {
+  if (block.pattern === 'office') return generateOfficeDays({ anchorDate: block.anchorDate, endDate: block.endDate });
   const dept = DEPARTMENTS.find((d) => d.code === block.departmentCode);
   if (dept?.shiftMode) {
     return generateShifts({
