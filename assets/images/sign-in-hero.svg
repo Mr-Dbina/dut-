@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 280" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif">
+<circle cx="150" cy="132" r="118" fill="#ffd9e2"/>
+<g fill="none" stroke-linecap="round" stroke-linejoin="round">
+<path d="M38 92C38 122 10 128 12 152C14 176 28 176 28 198" stroke="#2b0d17" stroke-width="11"/>
+<path d="M38 92C38 122 10 128 12 152C14 176 28 176 28 198" stroke="#b8475f" stroke-width="6"/>
+<path d="M35 98C35 122 8 130 9 152" stroke="#f9b4c6" stroke-width="1.6" opacity=".85"/>
+<path d="M18 8C8 14 6 36 14 54C20 66 30 72 36 84M58 8C68 14 70 36 62 54C56 66 46 72 40 84" stroke="#2b0d17" stroke-width="9"/>
+<path d="M18 8C8 14 6 36 14 54C20 66 30 72 36 84M58 8C68 14 70 36 62 54C56 66 46 72 40 84" stroke="#fff" stroke-width="4"/>
+</g>
+<g stroke="#2b0d17" stroke-width="3">
+<circle cx="18" cy="8" r="5.5" fill="#f9b4c6"/><circle cx="58" cy="8" r="5.5" fill="#f9b4c6"/>
+<rect x="31" y="82" width="14" height="14" rx="5" fill="#f9b4c6"/>
+<rect x="22" y="192" width="12" height="16" rx="4" fill="#fff"/>
+<circle cx="28" cy="226" r="20" fill="#fff" stroke-width="4"/>
+<circle cx="28" cy="226" r="12" fill="#f9b4c6"/>
+<circle cx="28" cy="226" r="4" fill="#fff" stroke-width="2.5"/>
+</g>
+<g stroke="#2b0d17" stroke-width="4" stroke-linejoin="round">
+<rect x="82" y="14" width="136" height="236" rx="24" fill="#f43f5e"/>
+<rect x="92" y="26" width="116" height="212" rx="15" fill="#fff" stroke-width="3"/>
+</g>
+<text x="100" y="52" font-size="13" font-weight="700" fill="#2b0d17">December</text>
+<g><rect x="98" y="62" width="13" height="13" rx="4" fill="#f9b4c6"/><rect x="113" y="62" width="13" height="13" rx="4" fill="#f43f5e"/><rect x="128" y="62" width="13" height="13" rx="4" fill="#b8475f"/><rect x="143" y="62" width="13" height="13" rx="4" fill="#f6e4e9"/><rect x="158" y="62" width="13" height="13" rx="4" fill="#f6e4e9"/><rect x="173" y="62" width="13" height="13" rx="4" fill="#f9b4c6"/><rect x="188" y="62" width="13" height="13" rx="4" fill="#f43f5e"/><rect x="98" y="77" width="13" height="13" rx="4" fill="#b8475f"/><rect x="113" y="77" width="13" height="13" rx="4" fill="#f6e4e9"/><rect x="128" y="77" width="13" height="13" rx="4" fill="#f6e4e9"/><rect x="143" y="77" width="13" height="13" rx="4" fill="#f9b4c6" stroke="#2b0d17" stroke-width="2"/><rect x="158" y="77" width="13" height="13" rx="4" fill="#f43f5e"/><rect x="173" y="77" width="13" height="13" rx="4" fill="#b8475f"/><rect x="188" y="77" width="13" height="13" rx="4" fill="#f6e4e9"/><rect x="98" y="92" width="13" height="13" rx="4" fill="#f6e4e9"/><rect x="113" y="92" width="13" height="13" rx="4" fill="#f9b4c6"/><rect x="128" y="92" width="13" height="13" rx="4" fill="#f43f5e"/><rect x="143" y="92" width="13" height="13" rx="4" fill="#b8475f"/><rect x="158" y="92" width="13" height="13" rx="4" fill="#f6e4e9"/><rect x="173" y="92" width="13" height="13" rx="4" fill="#f6e4e9"/><rect x="188" y="92" width="13" height="13" rx="4" fill="#f9b4c6"/><rect x="98" y="107" width="13" height="13" rx="4" fill="#f43f5e"/><rect x="113" y="107" width="13" height="13" rx="4" fill="#b8475f"/><rect x="128" y="107" width="13" height="13" rx="4" fill="#f6e4e9"/><rect x="143" y="107" width="13" height="13" rx="4" fill="#f6e4e9"/><rect x="158" y="107" width="13" height="13" rx="4" fill="#f9b4c6"/><rect x="173" y="107" width="13" height="13" rx="4" fill="#f43f5e"/><rect x="188" y="107" width="13" height="13" rx="4" fill="#b8475f"/><rect x="98" y="122" width="13" height="13" rx="4" fill="#f6e4e9"/><rect x="113" y="122" width="13" height="13" rx="4" fill="#f6e4e9"/><rect x="128" y="122" width="13" height="13" rx="4" fill="#f9b4c6"/><rect x="143" y="122" width="13" height="13" rx="4" fill="#f43f5e"/><rect x="158" y="122" width="13" height="13" rx="4" fill="#b8475f"/><rect x="173" y="122" width="13" height="13" rx="4" fill="#f6e4e9"/><rect x="188" y="122" width="13" height="13" rx="4" fill="#f6e4e9"/></g>
+<rect x="98" y="142" width="104" height="20" rx="7" fill="#ffe4ea"/>
+<text x="106" y="156" font-size="10" font-weight="600" fill="#2b0d17">Today · PRE</text>
+<path d="M172 152h6l3-7 4 14 3-7h7" fill="none" stroke="#e11d48" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<g transform="rotate(8 222 22)">
+<circle cx="222" cy="22" r="17" fill="#fff" stroke="#2b0d17" stroke-width="3.5"/>
+<path d="M222 13v18M213 22h18" stroke="#e11d48" stroke-width="6" stroke-linecap="round"/>
+</g>
+<g transform="rotate(-3 150 202)">
+<rect x="58" y="176" width="190" height="52" rx="14" fill="#fff" stroke="#2b0d17" stroke-width="3.5"/>
+<circle cx="86" cy="202" r="14" fill="#ffd9e2" stroke="#2b0d17" stroke-width="2.5"/>
+<path d="M86 193c-4 0-6 3-6 6v4l-2 3h16l-2-3v-4c0-3-2-6-6-6zM83 209.5a3 3 0 0 0 6 0z" fill="#e11d48" stroke="#2b0d17" stroke-width="1.5" stroke-linejoin="round"/>
+<text x="110" y="198" font-size="14" font-weight="700" fill="#e11d48">11:55 PM</text>
+<text x="110" y="216" font-size="11.5" fill="#2b0d17">Tomorrow: Duty</text>
+</g>
+<path d="M268 26l3 8 8 3-8 3-3 8-3-8-8-3 8-3z" fill="#e11d48"/>
+<path d="M272 214l2 6 6 2-6 2-2 6-2-6-6-2 6-2z" fill="#f43f5e"/>
+</svg>

@@ -21,9 +21,9 @@ export type CalendarPalette = {
 
 export const CalendarPalettes: { light: CalendarPalette; dark: CalendarPalette } = {
   light: {
-    canvas: '#FFFFFF',
-    card: '#F2F2F7',
-    elevated: '#E5E5EA',
+    canvas: '#FFF1F4', // blush, matches the sign-in screen
+    card: '#FFFFFF',
+    elevated: '#FFE4EA',
     separator: '#C6C6C8',
     label: '#000000',
     labelSecondary: '#6C6C70',
@@ -34,7 +34,7 @@ export const CalendarPalettes: { light: CalendarPalette; dark: CalendarPalette }
     event: '#007AFF',
     onToday: '#FFFFFF',
     pressed: 'rgba(0, 0, 0, 0.06)',
-    glass: 'rgba(242, 242, 247, 0.82)',
+    glass: 'rgba(255, 255, 255, 0.82)',
     glassBorder: 'rgba(0, 0, 0, 0.08)',
     pillBorder: 'rgba(0, 0, 0, 0.16)',
   },

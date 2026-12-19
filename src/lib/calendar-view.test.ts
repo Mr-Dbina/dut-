@@ -167,9 +167,9 @@ test('light and dark palettes use the approved black-and-white tokens', () => {
   assert.equal(CalendarPalettes.dark.label, '#FFFFFF');
   assert.equal(CalendarPalettes.dark.today, '#FF453A');
 
-  assert.equal(CalendarPalettes.light.canvas, '#FFFFFF');
-  assert.equal(CalendarPalettes.light.card, '#F2F2F7');
-  assert.equal(CalendarPalettes.light.elevated, '#E5E5EA');
+  assert.equal(CalendarPalettes.light.canvas, '#FFF1F4');
+  assert.equal(CalendarPalettes.light.card, '#FFFFFF');
+  assert.equal(CalendarPalettes.light.elevated, '#FFE4EA');
   assert.equal(CalendarPalettes.light.label, '#000000');
   assert.equal(CalendarPalettes.light.today, '#FF3B30');
 });
