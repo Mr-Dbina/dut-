@@ -10,7 +10,7 @@ import type { CalendarPalette } from '@/constants/calendar';
 import { DateField } from '@/components/date-field';
 import { DurationSelector } from '@/components/duration-selector';
 import { TimeField } from '@/components/time-field';
-import { clockLabel, dayHours, STATUS_LABELS } from '@/constants/status';
+import { clockLabel, DUTY_SHIFTS, STATUS_HOURS } from '@/constants/status';
 import { useCalendarTheme } from '@/hooks/use-calendar-theme';
 import { DEPARTMENTS } from '@/lib/departments';
 import { anchorFor, type DutyBlock } from '@/lib/duty-blocks';
@@ -33,10 +33,7 @@ const CYCLES: { label: string; cycle: Cycle }[] = [
   { label: 'Every 3 days', cycle: { pre: 1, duty: 1, post: 1 } },
   { label: 'Every 4 days', cycle: { pre: 2, duty: 1, post: 1 } },
 ];
-const PATTERNS: { pattern: 'office' | 'amPm'; label: string; a11y: string; helper: string }[] = [
-  { pattern: 'office', label: 'Office hours', a11y: 'Office hours, Monday to Friday, 8 AM to 5 PM', helper: 'Mon–Fri · 8 AM–5 PM · Sat & Sun OFF' },
-  { pattern: 'amPm', label: 'AM & PM Duty', a11y: 'AM and PM duty, alternating every day', helper: 'Alternates every day · AM 7 AM–7 PM · PM 7 PM–7 AM' },
-];
+const OFFICE_HELPER = 'Mon–Fri · 8 AM–5 PM · Sat & Sun OFF';
 
 const newDutyId = (startDate: string, departmentCode: string) => `duty-${startDate}-${departmentCode}-${Date.now()}`;
 
@@ -49,10 +46,8 @@ export function DutySheet({ visible, block, today, saving, onClose, onSave, onDe
   const [startDate, setStartDate] = useState(block?.startDate ?? today);
   const [endDate, setEndDate] = useState(block?.endDate ?? format(addDays(parseISO(today), 29), 'yyyy-MM-dd'));
   const [cycle, setCycle] = useState<Cycle>(block?.cycle ?? { pre: 1, duty: 1, post: 1 });
-  // 12-hour shift departments run the AM & PM pattern unless office hours is chosen.
-  const defaultPattern = (code: string): DutyBlock['pattern'] =>
-    DEPARTMENTS.find((d) => d.code === code)?.shiftMode ? 'amPm' : undefined;
-  const [pattern, setPattern] = useState<DutyBlock['pattern']>(block?.pattern ?? defaultPattern(departmentCode));
+  const [pattern, setPattern] = useState<DutyBlock['pattern']>(block?.pattern);
+  const [dutyShift, setDutyShift] = useState<Shift | undefined>(block?.dutyShift);
   const [anchorShift, setAnchorShift] = useState<Shift>(block?.anchorShift ?? 'AM');
   const [preStart, setPreStart] = useState(block?.preStart ?? '07:00');
   const [preEnd, setPreEnd] = useState(block?.preEnd ?? '17:00');
@@ -61,17 +56,18 @@ export function DutySheet({ visible, block, today, saving, onClose, onSave, onDe
 
   // Parent remounts this via key whenever the sheet opens for a new or edited block.
   const dept = DEPARTMENTS.find((d) => d.code === departmentCode);
+  const alternates = !pattern && !!dept?.shiftMode; // 12-hour shift departments swap AM and PM every day
+  const cycles = !pattern && !dept?.shiftMode; // PRE/DUTY/POST days, so duty shift and Pre-Duty hours apply
   const max = format(addDays(parseISO(startDate), MAX_DAYS - 1), 'yyyy-MM-dd');
   const datesOk = endDate >= startDate && /^\d{4}-\d{2}-\d{2}$/.test(endDate);
-  const hoursOk = !!pattern || preEnd > preStart;
+  const hoursOk = !cycles || preEnd > preStart;
   const valid = !!dept && datesOk && hoursOk;
   const rotation = {
     startDate,
     departmentCode,
     cycle,
     weekendMode: dept?.weekendMode ?? 'continuous',
-    // Shift departments already alternate AM/PM, so their saved blocks carry no pattern for it.
-    ...(pattern && pattern !== defaultPattern(departmentCode) ? { pattern } : {}),
+    ...(pattern ? { pattern } : {}),
   };
   const anchor = anchorFor(block, rotation);
 
@@ -84,8 +80,8 @@ export function DutySheet({ visible, block, today, saving, onClose, onSave, onDe
       endDate,
       ...rotation,
       ...anchor,
-      ...(pattern === 'amPm' ? { anchorShift } : {}),
-      ...(pattern ? {} : { preStart, preEnd }),
+      ...(alternates ? { anchorShift } : {}),
+      ...(cycles ? { preStart, preEnd, ...(dutyShift ? { dutyShift } : {}) } : {}),
     });
   };
 
@@ -140,7 +136,7 @@ export function DutySheet({ visible, block, today, saving, onClose, onSave, onDe
                     onPress={() => {
                       setDepartmentCode(d.code);
                       setCycle(d.defaultCycle);
-                      setPattern(defaultPattern(d.code));
+                      setPattern(undefined);
                     }}
                     style={({ pressed }) => [styles.chip, selected && styles.chipSelected, pressed && styles.pressed]}>
                     <Text allowFontScaling={false} style={[styles.chipText, selected && styles.chipTextSelected]}>
@@ -175,56 +171,65 @@ export function DutySheet({ visible, block, today, saving, onClose, onSave, onDe
                   </Pressable>
                 );
               })}
-              {PATTERNS.map((option) => {
-                const selected = pattern === option.pattern;
-                return (
-                  <Pressable
-                    key={option.pattern}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected }}
-                    accessibilityLabel={option.a11y}
-                    onPress={() => setPattern(option.pattern)}
-                    style={({ pressed }) => [styles.chip, selected && styles.chipSelected, pressed && styles.pressed]}>
-                    <Text allowFontScaling={false} style={[styles.chipText, selected && styles.chipTextSelected]}>
-                      {option.label}
-                    </Text>
-                  </Pressable>
-                );
-              })}
+              {dept?.shiftMode && (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: alternates }}
+                  accessibilityLabel="Alternating 12-hour shifts, AM and PM"
+                  onPress={() => setPattern(undefined)}
+                  style={({ pressed }) => [styles.chip, alternates && styles.chipSelected, pressed && styles.pressed]}>
+                  <Text allowFontScaling={false} style={[styles.chipText, alternates && styles.chipTextSelected]}>
+                    Alternating 12-hour shifts
+                  </Text>
+                </Pressable>
+              )}
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ selected: pattern === 'office' }}
+                accessibilityLabel="Office hours, Monday to Friday, 8 AM to 5 PM"
+                onPress={() => setPattern('office')}
+                style={({ pressed }) => [styles.chip, pattern === 'office' && styles.chipSelected, pressed && styles.pressed]}>
+                <Text allowFontScaling={false} style={[styles.chipText, pattern === 'office' && styles.chipTextSelected]}>
+                  Office hours
+                </Text>
+              </Pressable>
             </View>
-            {pattern && (
+            {pattern === 'office' && (
               <Text allowFontScaling={false} style={styles.helper}>
-                {PATTERNS.find((p) => p.pattern === pattern)?.helper}
+                {OFFICE_HELPER}
               </Text>
             )}
 
-            {pattern === 'amPm' && (
+            {!pattern && (
               <>
                 <Text allowFontScaling={false} style={styles.groupLabel}>
-                  DUTY ON {format(parseISO(anchor.anchorDate), 'MMM d, yyyy').toUpperCase()}
+                  {alternates ? `SHIFT ON ${format(parseISO(anchor.anchorDate), 'MMM d, yyyy').toUpperCase()}` : 'DUTY SHIFT'}
                 </Text>
                 <View style={styles.chips}>
-                  {(['AM', 'PM'] as const).map((shift) => {
-                    const selected = anchorShift === shift;
+                  {(alternates ? DUTY_SHIFTS.filter((o) => o.shift) : DUTY_SHIFTS).map(({ label, shift }) => {
+                    const selected = (alternates ? anchorShift : dutyShift) === shift;
                     return (
                       <Pressable
-                        key={shift}
+                        key={label}
                         accessibilityRole="button"
                         accessibilityState={{ selected }}
-                        accessibilityLabel={`${STATUS_LABELS[shift]}, ${dayHours({ status: shift })}`}
-                        onPress={() => setAnchorShift(shift)}
+                        accessibilityLabel={`${label}, ${STATUS_HOURS[shift ?? 'DUTY']}`}
+                        onPress={() => (alternates && shift ? setAnchorShift(shift) : setDutyShift(shift))}
                         style={({ pressed }) => [styles.chip, selected && styles.chipSelected, pressed && styles.pressed]}>
                         <Text allowFontScaling={false} style={[styles.chipText, selected && styles.chipTextSelected]}>
-                          {STATUS_LABELS[shift]}
+                          {label}
                         </Text>
                       </Pressable>
                     );
                   })}
                 </View>
+                <Text allowFontScaling={false} style={styles.helper}>
+                  {STATUS_HOURS[(alternates ? anchorShift : dutyShift) ?? 'DUTY']}
+                </Text>
               </>
             )}
 
-            {!pattern && (
+            {cycles && (
               <>
                 <Text allowFontScaling={false} style={styles.groupLabel}>
                   PRE-DUTY HOURS

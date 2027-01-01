@@ -1,7 +1,7 @@
 // Pure day helpers: a manual override doc and one date's auto status from the saved profile.
 // Kept out of schedule.ts so unit tests never load Firebase.
 import { DEPARTMENTS } from './departments.ts';
-import { blockForDate, normalizeBlocks } from './duty-blocks.ts';
+import { blockForDate, normalizeBlocks, workedStatus } from './duty-blocks.ts';
 import { isPhHoliday } from './holidays-ph.ts';
 import { generateDays, generateOfficeDays, generateShifts } from './rotation.ts';
 import type { DayDoc, DayStatus, Profile } from './schedule.ts';
@@ -38,7 +38,7 @@ export function autoDayFor(profile: Profile, date: string): DayDoc {
 
   const generated = block.pattern === 'office'
     ? generateOfficeDays({ anchorDate: block.anchorDate, endDate: date })
-    : block.pattern === 'amPm' || dept.shiftMode
+    : dept.shiftMode
     ? generateShifts({ anchorDate: block.anchorDate, anchorShift: block.anchorShift ?? 'AM', endDate: date })
     : dept.autoCycle
       ? generateDays({
@@ -54,5 +54,5 @@ export function autoDayFor(profile: Profile, date: string): DayDoc {
   const hit = generated.find((g) => g.date === date);
   if (!hit) return off;
   const modifier = 'modifier' in hit ? hit.modifier : undefined;
-  return { status: hit.status, source: 'auto', ...(modifier ? { modifier } : {}) };
+  return { status: workedStatus(hit.status, block), source: 'auto', ...(modifier ? { modifier } : {}) };
 }

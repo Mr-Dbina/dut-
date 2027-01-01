@@ -1,5 +1,6 @@
 // Confirmed status colors (handoff §3). Absent and Unavailable are intentionally not part of the system.
 import type { DutyBlock } from '@/lib/duty-blocks';
+import type { Shift } from '@/lib/rotation';
 import type { DayDoc, DayStatus } from '@/lib/schedule';
 
 import { SHIFT_COLORS } from './calendar.ts';
@@ -12,8 +13,9 @@ export const STATUS_COLORS: Record<DayStatus, string> = SHIFT_COLORS;
 export const CYCLE_STATUSES: DayStatus[] = ['PRE', 'DUTY', 'POST', 'OFF'];
 export const SHIFT_STATUSES: DayStatus[] = ['AM', 'PM', 'OFF'];
 
-export function statusOptions(shiftMode?: string): DayStatus[] {
-  return shiftMode === 'amPm' ? SHIFT_STATUSES : CYCLE_STATUSES;
+export function statusOptions(shiftMode?: string, dutyShift?: Shift): DayStatus[] {
+  if (shiftMode === 'amPm') return SHIFT_STATUSES;
+  return dutyShift ? CYCLE_STATUSES.map((s) => (s === 'DUTY' ? dutyShift : s)) : CYCLE_STATUSES;
 }
 
 // Edit Status sheet: any day can be set to any of these by hand, whatever the rotation pattern.
@@ -69,6 +71,13 @@ export const STATUS_HOURS: Record<DayStatus, string> = {
   ON_LEAVE: 'No duty hours',
   LEAVE: 'No duty hours',
 };
+
+// Duty shift choices for a duty period; no shift = 24-hour duty.
+export const DUTY_SHIFTS: { label: string; shift?: Shift }[] = [
+  { label: '24 hours' },
+  { label: STATUS_LABELS.AM, shift: 'AM' },
+  { label: STATUS_LABELS.PM, shift: 'PM' },
+];
 
 export const MODIFIER_LABELS = {
   OFF: 'Off (Sunday/holiday)',

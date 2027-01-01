@@ -8,7 +8,7 @@ import { Choice } from '@/components/choice';
 import { DurationSelector } from '@/components/duration-selector';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { STATUS_HOURS, STATUS_LABELS } from '@/constants/status';
+import { DUTY_SHIFTS, STATUS_HOURS, STATUS_LABELS } from '@/constants/status';
 import { Spacing } from '@/constants/theme';
 import { useStatusColors } from '@/hooks/use-status-colors';
 import { emptyProfile } from '@/lib/day-status';
@@ -38,9 +38,10 @@ export default function OnboardingScreen() {
   const [position, setPosition] = useState<Position | null>(profile?.position ?? null);
   const [dept, setDept] = useState<Department | null>(DEPARTMENTS.find((d) => d.code === profile?.departmentCode) ?? null);
   const [cycle, setCycle] = useState<Cycle>(profile?.cycle ?? { pre: 1, duty: 1, post: 1 });
-  const [pattern, setPattern] = useState<DutyBlock['pattern']>(profile ? activeBlock(normalizeBlocks(profile), today)?.pattern : undefined);
+  const [saved] = useState(() => (profile ? activeBlock(normalizeBlocks(profile), today) : undefined));
+  const [pattern, setPattern] = useState<DutyBlock['pattern']>(saved?.pattern);
+  const [dutyShift, setDutyShift] = useState<Shift | undefined>(saved?.dutyShift);
   const office = pattern === 'office';
-  const amPm = pattern === 'amPm';
   const [weekendMode, setWeekendMode] = useState<WeekendMode>(profile?.weekendMode ?? 'continuous');
   const [anchorIndex, setAnchorIndex] = useState<number | null>(null);
   const [anchorShift, setAnchorShift] = useState<Shift | null>(profile?.anchorShift ?? null);
@@ -54,9 +55,7 @@ export default function OnboardingScreen() {
       ? ['role', 'department', 'end']
       : office
         ? ['role', 'department', 'cycle', 'end'] // office hours: weekday rule, no weekend or "today" step
-        : amPm
-          ? ['role', 'department', 'cycle', 'shift', 'end']
-          : ['role', 'department', 'cycle', 'weekend', 'today', 'end'];
+        : ['role', 'department', 'cycle', 'weekend', 'today', 'end'];
   const stepIndex = steps.indexOf(step);
   const seq = expandCycle(cycle);
 
@@ -102,7 +101,7 @@ export default function OnboardingScreen() {
         cycle,
         anchorDate: today,
         anchorIndex: anchorIndex ?? 0,
-        ...(dept.shiftMode || amPm ? { anchorShift: anchorShift ?? 'AM' } : {}),
+        ...(dept.shiftMode ? { anchorShift: anchorShift ?? 'AM' } : {}),
         ...(profile?.statusColors ? { statusColors: profile.statusColors } : {}),
       };
       // Editing the active rotation updates only the current block; history stays.
@@ -117,8 +116,9 @@ export default function OnboardingScreen() {
         weekendMode,
         anchorDate: today,
         anchorIndex: anchorIndex ?? 0,
-        ...(dept.shiftMode || amPm ? { anchorShift: anchorShift ?? 'AM' } : {}),
+        ...(dept.shiftMode ? { anchorShift: anchorShift ?? 'AM' } : {}),
         ...(pattern && !dept.shiftMode ? { pattern } : {}),
+        ...(dutyShift && !office && !dept.shiftMode ? { dutyShift } : {}),
         ...(current?.preStart && current.preEnd ? { preStart: current.preStart, preEnd: current.preEnd } : {}),
       };
       await saveDutyBlock(user.uid, upsertBlock(existing, next), base);
@@ -209,15 +209,10 @@ export default function OnboardingScreen() {
                 <Choice label="Every 3 days" selected={!pattern && cycle.pre === 1 && cycle.duty === 1 && cycle.post === 1} onPress={() => changeCycle({ pre: 1, duty: 1, post: 1 })} />
                 <Choice label="Every 4 days" selected={!pattern && cycle.pre === 2 && cycle.duty === 1 && cycle.post === 1} onPress={() => changeCycle({ pre: 2, duty: 1, post: 1 })} />
                 <Choice label="Office hours" selected={office} onPress={() => setPattern('office')} />
-                <Choice label="AM & PM Duty" selected={amPm} onPress={() => setPattern('amPm')} />
               </View>
               {office ? (
                 <ThemedText type="small" themeColor="textSecondary">
                   Mon–Fri · 8 AM–5 PM · Sat & Sun OFF
-                </ThemedText>
-              ) : amPm ? (
-                <ThemedText type="small" themeColor="textSecondary">
-                  12-hour duties that alternate every day: AM 7 AM–7 PM, PM 7 PM–7 AM
                 </ThemedText>
               ) : (
                 <>
@@ -226,6 +221,15 @@ export default function OnboardingScreen() {
                   {stepper('post', 'From-Duty days', [0, 1, 2])}
                   <ThemedText type="small" themeColor="textSecondary">
                     Cycle: {seq.join(' → ')}
+                  </ThemedText>
+                  <ThemedText type="smallBold">Duty shift</ThemedText>
+                  <View style={styles.wrap}>
+                    {DUTY_SHIFTS.map((o) => (
+                      <Choice key={o.label} label={o.label} selected={dutyShift === o.shift} onPress={() => setDutyShift(o.shift)} />
+                    ))}
+                  </View>
+                  <ThemedText type="small" themeColor="textSecondary">
+                    {STATUS_HOURS[dutyShift ?? 'DUTY']}
                   </ThemedText>
                 </>
               )}

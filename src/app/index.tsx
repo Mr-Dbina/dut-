@@ -106,8 +106,7 @@ export default function HomeScreen() {
 
   const dept = DEPARTMENTS.find((d) => d.code === profile?.departmentCode);
   const blocks = useMemo(() => (profile ? normalizeBlocks(profile) : []), [profile]);
-  const shiftMode = activeBlock(blocks, today)?.pattern === 'amPm' ? 'amPm' : dept?.shiftMode;
-  const options = statusOptions(shiftMode);
+  const options = statusOptions(dept?.shiftMode, activeBlock(blocks, today)?.dutyShift);
   const statusColors = useStatusColors();
   useEffect(() => {
     if (daysLoaded) updateDutyWidget(planWidget(days, blocks, statusColors, today));
@@ -511,7 +510,7 @@ export default function HomeScreen() {
         options={options}
         profile={profile}
         deptName={dept?.name}
-        shiftMode={shiftMode}
+        shiftMode={dept?.shiftMode}
         onLayersChange={setLayers}
         onClose={closeLayers}
         onEditRotation={() => {

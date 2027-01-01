@@ -2,7 +2,7 @@
 import { format } from 'date-fns';
 
 import { DEPARTMENTS } from './departments.ts';
-import { activeBlock, autoDaysToDrop, diffAutoDays, withoutDates, type DutyBlock } from './duty-blocks.ts';
+import { activeBlock, autoDaysToDrop, diffAutoDays, withoutDates, workedStatus, type DutyBlock } from './duty-blocks.ts';
 import { collection, db, deleteDoc, doc, getDoc, getDocs, setDoc, updateDoc, writeBatch } from './firebase';
 import { isPhHoliday } from './holidays-ph.ts';
 import { generateDays, generateOfficeDays, generateShifts, type Cycle, type Modifier, type Shift, type WeekendMode } from './rotation.ts';
@@ -63,7 +63,7 @@ export async function setDayStatus(uid: string, date: string, day: DayDoc): Prom
 export function generateBlockDays(block: DutyBlock): { date: string; status: DayStatus; modifier?: Modifier }[] {
   if (block.pattern === 'office') return generateOfficeDays({ anchorDate: block.anchorDate, endDate: block.endDate });
   const dept = DEPARTMENTS.find((d) => d.code === block.departmentCode);
-  if (block.pattern === 'amPm' || dept?.shiftMode) {
+  if (dept?.shiftMode) {
     return generateShifts({
       anchorDate: block.anchorDate,
       anchorShift: block.anchorShift ?? 'AM',
@@ -78,7 +78,7 @@ export function generateBlockDays(block: DutyBlock): { date: string; status: Day
     endDate: block.endDate,
     weekendMode: block.weekendMode,
     isHoliday: isPhHoliday,
-  });
+  }).map((g) => ({ ...g, status: workedStatus(g.status, block) }));
 }
 
 // Saves the profile and regenerates days from anchorDate on.

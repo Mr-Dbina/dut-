@@ -2,6 +2,7 @@
 // A legacy profile (single rotation, no blocks) reads as one block, so old accounts work unchanged.
 import { addDays, addMonths, addYears, differenceInCalendarDays, format, parseISO, subDays } from 'date-fns';
 
+import { DEPARTMENTS } from './departments.ts';
 import type { DayDoc, DayStatus, Profile } from './schedule.ts';
 import { expandCycle, type Cycle, type Modifier, type Shift, type WeekendMode } from './rotation.ts';
 
@@ -15,10 +16,11 @@ export type DutyBlock = {
   anchorDate: string;
   anchorIndex: number;
   anchorShift?: Shift;
-  // 'office' = Mon–Fri 8 AM – 5 PM, weekends OFF. 'amPm' = 12-hour shifts alternating daily from anchorShift.
+  // 'office' = Mon–Fri 8 AM – 5 PM, weekends OFF.
   // cycle/weekendMode are then ignored but kept valid for the profile mirror.
   // Absent = the PRE/DUTY/POST cycle, so older blocks need no migration.
-  pattern?: 'office' | 'amPm';
+  pattern?: 'office';
+  dutyShift?: Shift; // 12-hour shift worked on Duty days; absent = 24 hours. Never changes the rotation.
   preStart?: string; // "HH:mm" Pre-Duty hours; absent = 7:00 AM – 5:00 PM
   preEnd?: string;
 };
@@ -54,11 +56,24 @@ export function durationFromDates(startDate: string, endDate: string): number {
   return differenceInCalendarDays(parseISO(endDate), parseISO(startDate)) + 1;
 }
 
+// A short-lived version saved AM/PM as a rotation pattern. Read it as the normal cycle with that duty shift.
+function readBlock(block: DutyBlock): DutyBlock {
+  if ((block.pattern as string | undefined) !== 'amPm') return block;
+  const { pattern: _pattern, anchorShift, ...rest } = block;
+  return { ...rest, dutyShift: anchorShift ?? 'AM' };
+}
+
+// A generated status as this block's user works it: Duty days become AM or PM when a shift is set.
+export function workedStatus(status: DayStatus, block: Pick<DutyBlock, 'pattern' | 'dutyShift'>): DayStatus {
+  return status === 'DUTY' && block.dutyShift && block.pattern !== 'office' ? block.dutyShift : status;
+}
+
 // Legacy profile → the one block it already describes. An explicit empty list means no duty.
 // Older saves could keep two blocks with one start date; only the newest (last) counts.
 export function normalizeBlocks(profile: Profile): DutyBlock[] {
   if (profile.blocks) {
-    return [...profile.blocks]
+    return profile.blocks
+      .map(readBlock)
       .sort((a, b) => a.startDate.localeCompare(b.startDate))
       .filter((b, i, all) => all[i + 1]?.startDate !== b.startDate);
   }
@@ -193,8 +208,12 @@ export function shiftCycleForward(
   status: DayStatus,
 ): { date: string; status: DayStatus }[] {
   if (block.pattern === 'office') throw new Error('Office hours follow the calendar week. Edit this day only.');
+  const alternates = !!DEPARTMENTS.find((d) => d.code === block.departmentCode)?.shiftMode;
+  const picked = status === 'AM' || status === 'PM';
+  // The picked AM, PM or 24-hour Duty is the one used from here on; otherwise the block's own shift.
+  const duty = picked || status === 'DUTY' ? status : workedStatus('DUTY', block);
   const seq: DayStatus[] =
-    status === 'AM' || status === 'PM' ? ['AM', 'PM'] : expandCycle(block.cycle);
+    alternates && picked ? ['AM', 'PM'] : expandCycle(block.cycle).map((s) => (s === 'DUTY' ? duty : s));
   const index = seq.indexOf(status);
   if (index < 0) return [];
 

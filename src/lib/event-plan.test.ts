@@ -74,6 +74,7 @@ test('event docs are all-day by default and one hour when a time is given', () =
 test('legend matches the department: cycle statuses or AM/PM shifts', () => {
   assert.deepEqual(statusOptions(undefined), ['PRE', 'DUTY', 'POST', 'OFF']);
   assert.deepEqual(statusOptions('amPm'), ['AM', 'PM', 'OFF']);
+  assert.deepEqual(statusOptions(undefined, 'AM'), ['PRE', 'AM', 'POST', 'OFF']);
   for (const s of statusOptions(undefined)) assert.ok(STATUS_COLORS[s]);
   for (const s of statusOptions('amPm')) assert.ok(STATUS_COLORS[s]);
 });

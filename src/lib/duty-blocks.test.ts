@@ -262,11 +262,32 @@ test('saved duties sharing a start date read as the newest one only', () => {
   assert.deepEqual(normalizeBlocks({ blocks: [past, old, next] } as unknown as Profile), [past, next]);
 });
 
-test('AM & PM pattern alternates shifts for any department', () => {
-  const p = { blocks: [block({ pattern: 'amPm', anchorShift: 'PM' })] } as Profile;
-  assert.deepEqual(autoDayFor(p, '2026-12-01'), { status: 'PM', source: 'auto' });
-  assert.deepEqual(autoDayFor(p, '2026-12-02'), { status: 'AM', source: 'auto' });
-  assert.deepEqual(autoDayFor(p, '2026-12-03'), { status: 'PM', source: 'auto' });
+const statuses = (b: DutyBlock, dates: string[]) => dates.map((d) => autoDayFor({ blocks: [b] } as Profile, d).status);
+const DEC_1_TO_6 = ['2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05', '2026-12-06'];
+
+test('AM or PM duty only renames the Duty days; the rotation stays', () => {
+  assert.deepEqual(statuses(block(), DEC_1_TO_6), ['PRE', 'DUTY', 'POST', 'PRE', 'DUTY', 'POST']);
+  assert.deepEqual(statuses(block({ dutyShift: 'AM' }), DEC_1_TO_6), ['PRE', 'AM', 'POST', 'PRE', 'AM', 'POST']);
+  assert.deepEqual(statuses(block({ dutyShift: 'PM' }), DEC_1_TO_6), ['PRE', 'PM', 'POST', 'PRE', 'PM', 'POST']);
+  const sunday = autoDayFor({ blocks: [block({ dutyShift: 'AM', weekendMode: 'noSunday', anchorIndex: 2 })] } as Profile, '2026-12-06');
+  const plain = autoDayFor({ blocks: [block({ weekendMode: 'noSunday', anchorIndex: 2 })] } as Profile, '2026-12-06');
+  assert.equal(sunday.modifier, plain.modifier);
+  assert.deepEqual(statuses(block({ pattern: 'office', dutyShift: 'AM' }), ['2026-12-07']), ['DUTY']); // office hours are fixed
+});
+
+test('a duty saved as the old AM & PM rotation reads as a normal rotation with that shift', () => {
+  const old = { ...block({ anchorShift: 'PM' }), pattern: 'amPm' } as unknown as DutyBlock;
+  assert.deepEqual(normalizeBlocks({ blocks: [old] } as Profile), [block({ dutyShift: 'PM' })]);
+  assert.deepEqual(statuses(old, DEC_1_TO_6.slice(0, 3)), ['PRE', 'PM', 'POST']);
+});
+
+test('from this date on: AM or PM takes the Duty place in the cycle; Emergency Medicine alternates', () => {
+  const forward = (b: DutyBlock, s: 'AM' | 'PM' | 'DUTY' | 'PRE') =>
+    shiftCycleForward(b, '2026-12-02', s).slice(0, 4).map((d) => d.status);
+  assert.deepEqual(forward(block(), 'PM'), ['PM', 'POST', 'PRE', 'PM']);
+  assert.deepEqual(forward(block({ dutyShift: 'AM' }), 'PRE'), ['PRE', 'AM', 'POST', 'PRE']);
+  assert.deepEqual(forward(block({ dutyShift: 'AM' }), 'DUTY'), ['DUTY', 'POST', 'PRE', 'DUTY']);
+  assert.deepEqual(forward(block({ departmentCode: 'EM' }), 'PM'), ['PM', 'AM', 'PM', 'AM']);
 });
 
 test('Pre-Duty hours come from the duty block, with a default for older blocks', () => {
@@ -283,7 +304,8 @@ test('changing only the hours or end date keeps the cycle position; changing the
   assert.deepEqual(anchorFor(saved, fresh), kept);
   const restarted = { anchorDate: '2026-12-01', anchorIndex: 0, weekendMode: 'continuous' };
   assert.deepEqual(anchorFor(saved, { ...fresh, cycle: { pre: 2, duty: 1, post: 1 } }), restarted);
-  assert.deepEqual(anchorFor(saved, { ...fresh, pattern: 'amPm' }), restarted);
+  assert.deepEqual(anchorFor(saved, { ...fresh, pattern: 'office' }), restarted);
+  assert.deepEqual(anchorFor(saved, { ...fresh, dutyShift: 'PM' } as DutyBlock), kept);
   assert.deepEqual(anchorFor(saved, { ...fresh, departmentCode: 'GS' }), restarted);
   assert.deepEqual(anchorFor(null, fresh), restarted);
 });
