@@ -90,11 +90,18 @@ test('office duty uses office hours and no badge', () => {
   assert.deepEqual([s.status, s.badge, s.line], ['ON DUTY', '', '08:00–17:00']);
 });
 
-test('off, leave and holiday-off days are day off; no upcoming duty leaves next empty', () => {
-  const days = schedule({ '2027-03-09': 'OFF', '2027-03-10': 'LEAVE', '2027-03-11': { status: 'PRE', source: 'auto', modifier: 'OFF' } });
+test('off and leave days are day off; no upcoming duty leaves next empty', () => {
+  const days = schedule({ '2027-03-09': 'OFF', '2027-03-10': 'LEAVE' });
   assert.deepEqual([at(days, '2027-03-09T12:00').status, at(days, '2027-03-09T12:00').next], ['DAY OFF', '']);
   assert.equal(at(days, '2027-03-10T12:00').line, 'On leave');
-  assert.equal(at(days, '2027-03-11T12:00').status, 'DAY OFF');
+});
+
+test('a pre duty on a holiday or Sunday is pre duty, as the app shows it', () => {
+  const holiday = schedule({ '2027-01-01': { status: 'PRE', source: 'auto', modifier: 'OFF' }, '2027-01-02': 'AM' });
+  const s = at(holiday, '2027-01-01T13:59');
+  assert.deepEqual([s.status, s.badge, s.line], ['PRE DUTY', 'AM', 'Starts tomorrow 07:00']);
+  assert.equal(s.week.find((d) => d.today)?.kind, 'side');
+  assert.equal(planWidget(holiday, new Date('2027-01-01T13:59')).find((p) => p.from === '2027-01-01T00:00')?.then, 'ON DUTY');
 });
 
 test('the week strip marks today, duty days and the days around them', () => {

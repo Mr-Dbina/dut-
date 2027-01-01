@@ -66,7 +66,7 @@ function weekOf(today: string, byDate: Map<string, DayDoc>, blocks: DutyBlock[])
   return Array.from({ length: 7 }, (_, i) => {
     const date = dayAfter(sunday, i);
     const day = byDate.get(date);
-    const side = (day?.status === 'PRE' || day?.status === 'POST') && day.modifier !== 'OFF';
+    const side = day?.status === 'PRE' || day?.status === 'POST';
     return {
       letter: 'SMTWTFS'[i],
       num: String(Number(date.slice(8))),
@@ -107,7 +107,7 @@ export function dutyStateAt({ days, blocks, events }: WidgetSchedule, now: Date)
   }
 
   const evening = next?.date === tomorrow && clock(at) >= EVENING;
-  const preDay = day?.status === 'PRE' && day.modifier !== 'OFF';
+  const preDay = day?.status === 'PRE';
   const endedToday = recent.some((s) => s.end <= at && s.end.slice(0, 10) === today);
 
   let status: DutyLabel = 'DAY OFF';
