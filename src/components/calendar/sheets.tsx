@@ -105,8 +105,9 @@ export function LayersSheet({
   const summary = profile
     ? `${profile.position}${deptName ? ` \u00b7 ${deptName}` : ''}`
     : 'No rotation configured';
-  const office = profile ? activeBlock(normalizeBlocks(profile), format(new Date(), 'yyyy-MM-dd'))?.pattern === 'office' : false;
-  const detail = profile
+  const active = profile ? activeBlock(normalizeBlocks(profile), format(new Date(), 'yyyy-MM-dd')) : undefined;
+  const office = active?.pattern === 'office';
+  const detail = profile && active
     ? office
       ? `Mon\u2013Fri \u00b7 8 AM\u20135 PM \u00b7 until ${profile.rotationEnd}`
       : cycle && shiftMode !== 'amPm'

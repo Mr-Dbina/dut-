@@ -15,9 +15,12 @@ export type DutyBlock = {
   anchorDate: string;
   anchorIndex: number;
   anchorShift?: Shift;
-  // 'office' = Mon–Fri 8 AM – 5 PM, weekends OFF; cycle/weekendMode are then ignored but kept valid
-  // for the profile mirror. Absent = the PRE/DUTY/POST cycle, so older blocks need no migration.
-  pattern?: 'office';
+  // 'office' = Mon–Fri 8 AM – 5 PM, weekends OFF. 'amPm' = 12-hour shifts alternating daily from anchorShift.
+  // cycle/weekendMode are then ignored but kept valid for the profile mirror.
+  // Absent = the PRE/DUTY/POST cycle, so older blocks need no migration.
+  pattern?: 'office' | 'amPm';
+  preStart?: string; // "HH:mm" Pre-Duty hours; absent = 7:00 AM – 5:00 PM
+  preEnd?: string;
 };
 
 export type DurationUnit = 'days' | 'months' | 'years';
@@ -52,9 +55,12 @@ export function durationFromDates(startDate: string, endDate: string): number {
 }
 
 // Legacy profile → the one block it already describes. An explicit empty list means no duty.
+// Older saves could keep two blocks with one start date; only the newest (last) counts.
 export function normalizeBlocks(profile: Profile): DutyBlock[] {
   if (profile.blocks) {
-    return [...profile.blocks].sort((a, b) => a.startDate.localeCompare(b.startDate));
+    return [...profile.blocks]
+      .sort((a, b) => a.startDate.localeCompare(b.startDate))
+      .filter((b, i, all) => all[i + 1]?.startDate !== b.startDate);
   }
   return [
     {
@@ -83,21 +89,43 @@ export function activeBlock(blocks: DutyBlock[], today: string): DutyBlock | und
 }
 
 // Adding a block that starts inside an earlier block shortens that block to the day before.
-// Earlier history, overrides and completed rotations stay untouched.
+// A block starting the same day is replaced. Earlier history, overrides and completed rotations stay untouched.
 export function truncateForNewBlock(blocks: DutyBlock[], next: DutyBlock): DutyBlock[] {
   const cut = format(subDays(parseISO(next.startDate), 1), 'yyyy-MM-dd');
-  return blocks.map((block) =>
-    block.id !== next.id && block.startDate < next.startDate && block.endDate >= next.startDate
-      ? { ...block, endDate: cut }
-      : block,
-  );
+  return blocks
+    .filter((block) => block.id === next.id || block.startDate !== next.startDate)
+    .map((block) =>
+      block.id !== next.id && block.startDate < next.startDate && block.endDate >= next.startDate
+        ? { ...block, endDate: cut }
+        : block,
+    );
+}
+
+// Cycle position for a block being saved. Edits that leave the rotation alone (hours, end date) keep the
+// saved position; a new block or a changed rotation starts again on its start date.
+export function anchorFor(
+  saved: DutyBlock | null | undefined,
+  next: Pick<DutyBlock, 'startDate' | 'departmentCode' | 'cycle' | 'weekendMode' | 'pattern'>,
+): Pick<DutyBlock, 'anchorDate' | 'anchorIndex' | 'weekendMode'> {
+  const same =
+    !!saved &&
+    saved.startDate === next.startDate &&
+    saved.departmentCode === next.departmentCode &&
+    saved.pattern === next.pattern &&
+    saved.cycle.pre === next.cycle.pre &&
+    saved.cycle.duty === next.cycle.duty &&
+    saved.cycle.post === next.cycle.post;
+  return same
+    ? { anchorDate: saved.anchorDate, anchorIndex: saved.anchorIndex, weekendMode: saved.weekendMode }
+    : { anchorDate: next.startDate, anchorIndex: 0, weekendMode: next.weekendMode };
 }
 
 // Replaces a block in place (edit) or appends it (new duty / department switch).
 export function upsertBlock(blocks: DutyBlock[], next: DutyBlock): DutyBlock[] {
-  const exists = blocks.some((b) => b.id === next.id);
-  if (exists) return blocks.map((b) => (b.id === next.id ? next : b));
-  return truncateForNewBlock(blocks, next).concat(next).sort((a, b) => a.startDate.localeCompare(b.startDate));
+  return truncateForNewBlock(blocks, next)
+    .filter((b) => b.id !== next.id)
+    .concat(next)
+    .sort((a, b) => a.startDate.localeCompare(b.startDate));
 }
 
 // Every date from `startDate` through the block's end (clamped to its start), or [] if past the end.

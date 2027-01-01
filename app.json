@@ -62,7 +62,8 @@
         }
       ],
       "expo-notifications",
-      "@react-native-google-signin/google-signin"
+      "@react-native-google-signin/google-signin",
+      "./plugins/withDutyWidget"
     ],
     "experiments": {
       "typedRoutes": true,

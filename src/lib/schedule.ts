@@ -63,7 +63,7 @@ export async function setDayStatus(uid: string, date: string, day: DayDoc): Prom
 export function generateBlockDays(block: DutyBlock): { date: string; status: DayStatus; modifier?: Modifier }[] {
   if (block.pattern === 'office') return generateOfficeDays({ anchorDate: block.anchorDate, endDate: block.endDate });
   const dept = DEPARTMENTS.find((d) => d.code === block.departmentCode);
-  if (dept?.shiftMode) {
+  if (block.pattern === 'amPm' || dept?.shiftMode) {
     return generateShifts({
       anchorDate: block.anchorDate,
       anchorShift: block.anchorShift ?? 'AM',

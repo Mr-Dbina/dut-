@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import { dayHours } from '../constants/status.ts';
 import { autoDayFor, manualDay } from './day-status.ts';
 import {
+  anchorFor,
   autoDaysToDrop,
   blockForDate,
   clearForwardDates,
@@ -222,7 +223,7 @@ test('office hours: autoDayFor reads the block pattern; hours show 8 AM – 5 PM
   const p = { blocks: [office] } as Profile;
   assert.deepEqual(autoDayFor(p, '2026-12-05'), { status: 'OFF', source: 'auto' }); // Sat
   assert.deepEqual(autoDayFor(p, '2026-12-07'), { status: 'DUTY', source: 'auto' }); // Mon
-  assert.equal(dayHours({ status: 'DUTY' }, true), '8:00 AM – 5:00 PM');
+  assert.equal(dayHours({ status: 'DUTY' }, office), '8:00 AM – 5:00 PM');
   assert.equal(dayHours({ status: 'DUTY' }), '7:00 AM – 7:00 AM next day (24 hrs)');
 });
 
@@ -242,4 +243,47 @@ test('office hours: diffAutoDays writes weekday DUTY and weekend OFF over an old
 
 test('office hours: shift cycle forward is refused (no cycle to shift)', () => {
   assert.throws(() => shiftCycleForward(block({ pattern: 'office' }), '2026-12-07', 'DUTY'), /Edit this day only/);
+});
+
+test('new duty starting the same day replaces the old one, so nothing shows after its end date', () => {
+  const old = block({ id: 'old', startDate: '2027-01-01', anchorDate: '2027-01-01', endDate: '2027-12-31' });
+  const next = block({ id: 'next', departmentCode: 'OBGYN', startDate: '2027-01-01', anchorDate: '2027-01-01', endDate: '2027-02-28' });
+  const blocks = upsertBlock([old], next);
+  assert.deepEqual(blocks, [next]);
+  assert.equal(blockForDate(blocks, '2027-02-28')!.departmentCode, 'OBGYN');
+  assert.equal(blockForDate(blocks, '2027-03-01'), undefined);
+  assert.deepEqual(upsertBlock(blocks, { ...next, endDate: '2027-02-10' }).map((b) => b.endDate), ['2027-02-10']);
+});
+
+test('saved duties sharing a start date read as the newest one only', () => {
+  const old = block({ id: 'old', startDate: '2027-01-01', endDate: '2027-12-31' });
+  const next = block({ id: 'next', departmentCode: 'OBGYN', startDate: '2027-01-01', endDate: '2027-02-28' });
+  const past = block({ id: 'past', startDate: '2026-11-01', endDate: '2026-12-31' });
+  assert.deepEqual(normalizeBlocks({ blocks: [past, old, next] } as unknown as Profile), [past, next]);
+});
+
+test('AM & PM pattern alternates shifts for any department', () => {
+  const p = { blocks: [block({ pattern: 'amPm', anchorShift: 'PM' })] } as Profile;
+  assert.deepEqual(autoDayFor(p, '2026-12-01'), { status: 'PM', source: 'auto' });
+  assert.deepEqual(autoDayFor(p, '2026-12-02'), { status: 'AM', source: 'auto' });
+  assert.deepEqual(autoDayFor(p, '2026-12-03'), { status: 'PM', source: 'auto' });
+});
+
+test('Pre-Duty hours come from the duty block, with a default for older blocks', () => {
+  assert.equal(dayHours({ status: 'PRE' }, block()), '7:00 AM – 5:00 PM');
+  assert.equal(dayHours({ status: 'PRE' }, block({ preStart: '08:30', preEnd: '12:00' })), '8:30 AM – 12:00 PM');
+  assert.equal(dayHours({ status: 'PRE' }, block({ preStart: '00:05', preEnd: '13:00' })), '12:05 AM – 1:00 PM');
+  assert.equal(dayHours({ status: 'PRE', modifier: 'OFF' }, block({ preStart: '08:30', preEnd: '12:00' })), 'Off');
+});
+
+test('changing only the hours or end date keeps the cycle position; changing the cycle restarts it', () => {
+  const saved = block({ anchorDate: '2026-12-16', anchorIndex: 2, weekendMode: 'noSunday' });
+  const fresh = block({ endDate: '2027-01-31', preStart: '09:00', preEnd: '15:00' }); // what the sheet builds
+  const kept = { anchorDate: '2026-12-16', anchorIndex: 2, weekendMode: 'noSunday' };
+  assert.deepEqual(anchorFor(saved, fresh), kept);
+  const restarted = { anchorDate: '2026-12-01', anchorIndex: 0, weekendMode: 'continuous' };
+  assert.deepEqual(anchorFor(saved, { ...fresh, cycle: { pre: 2, duty: 1, post: 1 } }), restarted);
+  assert.deepEqual(anchorFor(saved, { ...fresh, pattern: 'amPm' }), restarted);
+  assert.deepEqual(anchorFor(saved, { ...fresh, departmentCode: 'GS' }), restarted);
+  assert.deepEqual(anchorFor(null, fresh), restarted);
 });

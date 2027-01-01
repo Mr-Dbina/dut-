@@ -10,6 +10,22 @@ export function manualDay(status: DayStatus): DayDoc {
   return { status, source: 'manual' };
 }
 
+// Profile for a user who skips setup: an empty calendar. 'NONE' matches no department, so no name shows.
+export function emptyProfile(today: string, timezone: string): Profile {
+  return {
+    position: 'Other',
+    departmentCode: 'NONE',
+    timezone,
+    reminderTime: '23:55',
+    rotationEnd: today,
+    weekendMode: 'continuous',
+    cycle: { pre: 1, duty: 1, post: 1 },
+    anchorDate: today,
+    anchorIndex: 0,
+    blocks: [],
+  };
+}
+
 // Status the rotation gives one date. OFF when the date is outside every duty block or the
 // department does not generate that day (weekend/holiday off, or no auto cycle).
 // Legacy profiles have no blocks, so normalizeBlocks returns their single rotation.
@@ -22,7 +38,7 @@ export function autoDayFor(profile: Profile, date: string): DayDoc {
 
   const generated = block.pattern === 'office'
     ? generateOfficeDays({ anchorDate: block.anchorDate, endDate: date })
-    : dept.shiftMode
+    : block.pattern === 'amPm' || dept.shiftMode
     ? generateShifts({ anchorDate: block.anchorDate, anchorShift: block.anchorShift ?? 'AM', endDate: date })
     : dept.autoCycle
       ? generateDays({

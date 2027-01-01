@@ -2,7 +2,7 @@
 import { addDays, addMonths, format, parseISO, startOfMonth } from 'date-fns';
 import { StatusBar } from 'expo-status-bar';
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -18,7 +18,7 @@ import { MultiMonthView } from '@/components/calendar/multi-month-view';
 import { LayersSheet, SearchSheet, UpcomingSheet } from '@/components/calendar/sheets';
 import { YearOverview } from '@/components/calendar/year-overview';
 import type { CalendarPalette } from '@/constants/calendar';
-import { editStatusOptions, statusOptions } from '@/constants/status';
+import { EDIT_STATUSES, statusOptions } from '@/constants/status';
 import { useCalendarTheme } from '@/hooks/use-calendar-theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useHorizontalSwipe } from '@/hooks/use-horizontal-swipe';
@@ -26,6 +26,7 @@ import {
   currentStatusColorOverrides,
   resetStatusColors,
   setStatusColor,
+  useStatusColors,
 } from '@/hooks/use-status-colors';
 import { manualDay } from '@/lib/day-status';
 import { DEPARTMENTS } from '@/lib/departments';
@@ -39,6 +40,7 @@ import {
   withoutDates,
   type DutyBlock,
 } from '@/lib/duty-blocks';
+import { updateDutyWidget } from '@/lib/duty-widget';
 import { groupEventsByDate, type DayEvent, type EventDraft } from '@/lib/event-plan';
 import { deleteEvent, loadEvents, saveEvent } from '@/lib/events';
 import { auth, signOut } from '@/lib/firebase';
@@ -58,6 +60,7 @@ import {
 } from '@/lib/schedule';
 import { useSession } from '@/lib/session';
 import { withStatusColor } from '@/lib/status-colors';
+import { planWidget } from '@/lib/widget-plan';
 import { DEFAULT_LAYERS, DEFAULT_VIEW_MODE, type Layers, type ViewMode } from '@/lib/calendar-view';
 import type { EditScope } from '@/components/calendar/edit-status-sheet';
 
@@ -67,6 +70,7 @@ export default function HomeScreen() {
   const scheme = useColorScheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const [days, setDays] = useState<{ date: string; day: DayDoc }[]>([]);
+  const [daysLoaded, setDaysLoaded] = useState(false);
   const [events, setEvents] = useState<DayEvent[]>([]);
   const today = format(new Date(), 'yyyy-MM-dd');
   const [month, setMonth] = useState(() => startOfMonth(new Date()));
@@ -91,6 +95,7 @@ export default function HomeScreen() {
       Promise.all([loadDays(user.uid), loadEvents(user.uid)])
         .then(([loadedDays, loadedEvents]) => {
           setDays(loadedDays);
+          setDaysLoaded(true);
           setEvents(loadedEvents);
         })
         .catch((e) => setError(e instanceof Error ? e.message : String(e)));
@@ -100,7 +105,13 @@ export default function HomeScreen() {
   );
 
   const dept = DEPARTMENTS.find((d) => d.code === profile?.departmentCode);
-  const options = statusOptions(dept?.shiftMode);
+  const blocks = useMemo(() => (profile ? normalizeBlocks(profile) : []), [profile]);
+  const shiftMode = activeBlock(blocks, today)?.pattern === 'amPm' ? 'amPm' : dept?.shiftMode;
+  const options = statusOptions(shiftMode);
+  const statusColors = useStatusColors();
+  useEffect(() => {
+    if (daysLoaded) updateDutyWidget(planWidget(days, blocks, statusColors, today));
+  }, [daysLoaded, days, blocks, statusColors, today]);
   const daysByDate = useMemo(() => new Map(days.map((d) => [d.date, d.day])), [days]);
   const eventsByDate = useMemo(() => groupEventsByDate(events), [events]);
   const selectedDay = daysByDate.get(selectedDate);
@@ -184,6 +195,7 @@ export default function HomeScreen() {
     setLayersOpen(false);
     try {
       await signOut(auth);
+      updateDutyWidget([]);
       router.replace('/sign-in');
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -230,7 +242,6 @@ export default function HomeScreen() {
     }
   }, [user]);
 
-  const blocks = useMemo(() => (profile ? normalizeBlocks(profile) : []), [profile]);
   const selectedBlock = blockForDate(blocks, selectedDate);
   const selectedDeptName = DEPARTMENTS.find((d) => d.code === selectedBlock?.departmentCode)?.name;
 
@@ -331,9 +342,7 @@ export default function HomeScreen() {
       const prevDays = days;
       const prevProfile = profile;
       try {
-        const existing = normalizeBlocks(profile);
-        const isEdit = existing.some((b) => b.id === next.id);
-        const nextBlocks = isEdit ? existing.map((b) => (b.id === next.id ? next : b)) : upsertBlock(existing, next);
+        const nextBlocks = upsertBlock(normalizeBlocks(profile), next);
         const plan = planDutyBlockSave(nextBlocks, { ...profile, statusColors: currentStatusColorOverrides() }, prevDays);
         setProfile(plan.profile);
         applyDays(
@@ -466,7 +475,7 @@ export default function HomeScreen() {
                   day={selectedDay}
                   events={selectedEvents}
                   department={selectedDeptName}
-                  officeHours={selectedBlock?.pattern === 'office'}
+                  block={selectedBlock}
                   onEditStatus={() => setEditStatusOpen(true)}
                   onEditEvent={editEvent}
                   onDeleteEvent={deleteEventFromPanel}
@@ -502,7 +511,7 @@ export default function HomeScreen() {
         options={options}
         profile={profile}
         deptName={dept?.name}
-        shiftMode={dept?.shiftMode}
+        shiftMode={shiftMode}
         onLayersChange={setLayers}
         onClose={closeLayers}
         onEditRotation={() => {
@@ -563,7 +572,7 @@ export default function HomeScreen() {
         visible={editStatusOpen}
         date={selectedDate}
         current={selectedDay?.status}
-        options={editStatusOptions(dept?.shiftMode)}
+        options={EDIT_STATUSES}
         onClose={() => setEditStatusOpen(false)}
         onApply={applyEditStatus}
         onClear={clearEditStatus}

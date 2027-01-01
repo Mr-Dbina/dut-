@@ -4,7 +4,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { dayHours, STATUS_CODES, STATUS_COLORS, STATUS_LABELS, STATUS_SHORT_LABELS } from '../constants/status.ts';
-import { autoDayFor, manualDay } from './day-status.ts';
+import { autoDayFor, emptyProfile, manualDay } from './day-status.ts';
+import { DEPARTMENTS } from './departments.ts';
+import { normalizeBlocks } from './duty-blocks.ts';
 import { planReminders } from './reminder-plan.ts';
 import type { DayStatus, Profile } from './schedule.ts';
 
@@ -25,6 +27,14 @@ test('manual override writes a plain status doc with no modifier', () => {
   assert.deepEqual(manualDay('OFF'), { status: 'OFF', source: 'manual' });
   assert.deepEqual(manualDay('AM'), { status: 'AM', source: 'manual' });
   assert.deepEqual(manualDay('PM'), { status: 'PM', source: 'manual' });
+});
+
+test('skipping setup gives an empty calendar with no department', () => {
+  const p = emptyProfile('2027-01-01', 'Asia/Manila');
+  assert.deepEqual(normalizeBlocks(p), []);
+  assert.equal(DEPARTMENTS.some((d) => d.code === p.departmentCode), false);
+  assert.deepEqual(autoDayFor(p, '2027-01-01'), { status: 'OFF', source: 'auto' });
+  assert.ok(p.anchorIndex < p.cycle.pre + p.cycle.duty + p.cycle.post); // firestore.rules
 });
 
 test('OFF, AM, PM have labels, grid codes, colors and hours', () => {
@@ -52,8 +62,8 @@ test('reminder titles name the new statuses', () => {
   const title = (status: DayStatus) =>
     planReminders([{ date: '2026-12-18', day: { status, source: 'manual' } }], '23:55', new Date(2026, 11, 16))[0].title;
   assert.equal(title('OFF'), 'Tomorrow: Off Duty');
-  assert.equal(title('AM'), 'Tomorrow: AM Shift');
-  assert.equal(title('PM'), 'Tomorrow: PM Shift');
+  assert.equal(title('AM'), 'Tomorrow: AM Duty');
+  assert.equal(title('PM'), 'Tomorrow: PM Duty');
 });
 
 test('Use rotation recomputes one date from the cycle', () => {
