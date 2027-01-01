@@ -19,7 +19,7 @@ import type { WidgetState } from './widget-plan';
 
 type Props = { size: 'small' | 'medium' | 'large'; states: WidgetState[] };
 
-// Runs in its own runtime, redrawn every hour by plugins/withDutyWidget.js: no hooks, imports or module variables in here.
+// Runs in its own runtime, redrawn every 15 minutes by plugins/withDutyWidget.js: no hooks, imports or module variables in here.
 // Android widgets have no weight, border or font family: rows with two ends are boxes laid over each other.
 function DutyWidget(props: Props) {
   'widget';
@@ -58,7 +58,7 @@ function DutyWidget(props: Props) {
   const gap = (n: number) => <Spacer modifiers={[height(n)]} />;
   const icon = (n: number) => <Image source={{ uri: 'duty_widget_icon' }} contentDescription="Duté" modifiers={[size(n, n)]} />;
   const chip = (value: string, color: string, fill: string) =>
-    value ? <Box modifiers={[background(fill), cornerRadius(8), padding(8, 2, 8, 2)]}>{text(value, color, 11, true)}</Box> : null;
+    value ? <Box modifiers={[background(fill), cornerRadius(8), padding(8, 2, 8, 2)]}>{text(value, color, 14, true)}</Box> : null;
   const frame = (children: ReactNode, centered = false) => (
     <Box modifiers={[fillMaxSize(), background(BORDER), cornerRadius(22), paddingAll(1), openURL('dute://')]}>
       <Column
@@ -74,7 +74,7 @@ function DutyWidget(props: Props) {
       <>
         {icon(40)}
         {gap(6)}
-        {text('Open Duté to set your schedule', DARK, 14, true, 3)}
+        {text('Open Duté to set your schedule', DARK, 18, true, 4)}
       </>,
       true,
     );
@@ -94,11 +94,11 @@ function DutyWidget(props: Props) {
       <>
         {ends(icon(40), chip(state.badge, CREAM, ROSE))}
         {gap(6)}
-        {text(state.status, MAROON, 17, true)}
+        {text(state.status, MAROON, 22, true)}
         {gap(2)}
-        {text(state.line, DARK, 12)}
+        {text(state.line, DARK, 16, false, 2)}
         {state.next ? gap(2) : null}
-        {state.next ? text(`Next: ${state.next}`, MUTED, 11) : null}
+        {state.next ? text(`Next: ${state.next}`, MUTED, 14, false, 2) : null}
       </>,
       true,
     );
@@ -109,17 +109,17 @@ function DutyWidget(props: Props) {
       <>
         {ends(
           <Column>
-            {text(state.date, MUTED, 12)}
-            {text(title, MAROON, 19, true)}
+            {text(state.date, MUTED, 16)}
+            {text(title, MAROON, 30, true)}
           </Column>,
-          icon(40),
+          icon(48),
         )}
         {gap(6)}
-        {on ? ends(text(startTime, DARK, 14, true), text(endTime, DARK, 14, true), text(`ends in ${left}`, MUTED, 12)) : text(state.line, DARK, 14)}
+        {on ? ends(text(startTime, DARK, 20, true), text(endTime, DARK, 20, true), text(`ends in ${left}`, MUTED, 16)) : text(state.line, DARK, 20)}
         {on ? gap(4) : null}
-        {on ? <LinearProgressIndicator progress={progress} color={MAROON} trackColor={TRACK} modifiers={[fillMaxWidth(), height(6)]} /> : null}
+        {on ? <LinearProgressIndicator progress={progress} color={MAROON} trackColor={TRACK} modifiers={[fillMaxWidth(), height(8)]} /> : null}
         {gap(6)}
-        {ends(text(state.rotation, MUTED, 12), text(state.then ? `Next: ${state.then}` : '', MUTED, 12))}
+        {ends(text(state.rotation, MUTED, 14), text(state.then ? `Next: ${state.then}` : '', MUTED, 14))}
       </>,
       true,
     );
@@ -127,21 +127,21 @@ function DutyWidget(props: Props) {
 
   const card = (label: string, value: string, maxLines: number) => (
     <Column modifiers={[fillMaxWidth(), background(TRACK), cornerRadius(12), padding(12, 6, 12, 6)]}>
-      {text(label, MUTED, 11)}
-      {text(value, DARK, 13, true, maxLines)}
+      {text(label, MUTED, 14)}
+      {text(value, DARK, 17, true, maxLines)}
     </Column>
   );
   return frame(
     <>
-      {ends(text('Duté', MAROON, 18, true), icon(34))}
+      {ends(text('Duté', MAROON, 20, true), icon(34))}
       <Column modifiers={[fillMaxWidth(), background(MAROON), cornerRadius(16), padding(14, 10, 14, 10)]}>
-        {ends(text(title, CREAM, 18, true), chip(on ? `${left} left` : '', MAROON, CREAM))}
-        {text(on ? `${startTime}–${endTime}` : state.line, CREAM, 14)}
+        {ends(text(title, CREAM, 26, true), chip(on ? `${left} left` : '', MAROON, CREAM))}
+        {text(on ? `${startTime}–${endTime}` : state.line, CREAM, 18)}
         {on ? gap(6) : null}
-        {on ? <LinearProgressIndicator progress={progress} color={CREAM} trackColor={ROSE} modifiers={[fillMaxWidth(), height(6)]} /> : null}
+        {on ? <LinearProgressIndicator progress={progress} color={CREAM} trackColor={ROSE} modifiers={[fillMaxWidth(), height(8)]} /> : null}
         {gap(6)}
-        {state.rotation ? text(state.rotation, CREAM, 12, true) : null}
-        {text(state.fullDate, BORDER, 12)}
+        {state.rotation ? text(state.rotation, CREAM, 16, true) : null}
+        {text(state.fullDate, BORDER, 15)}
       </Column>
       {gap(8)}
       <Row horizontalArrangement="center" modifiers={[fillMaxWidth()]}>
@@ -150,8 +150,8 @@ function DutyWidget(props: Props) {
             key={i}
             horizontalAlignment="center"
             modifiers={[width(40), ...(d.today ? [background(MAROON), cornerRadius(12)] : []), padding(0, 4, 0, 6)]}>
-            {text(d.letter, d.today ? BORDER : MUTED, 10)}
-            {text(d.num, d.today ? CREAM : DARK, 13, true)}
+            {text(d.letter, d.today ? BORDER : MUTED, 12)}
+            {text(d.num, d.today ? CREAM : DARK, 17, true)}
             {gap(2)}
             {d.kind ? <Box modifiers={[size(6, 6), cornerRadius(3), background(d.kind === 'duty' ? ROSE : BORDER)]} /> : gap(6)}
           </Column>

@@ -4,7 +4,7 @@ const { AndroidConfig, withAndroidManifest, withDangerousMod } = require('expo/c
 // Only the Android half of expo-widgets: its main plugin also adds an iOS extension target and app group.
 const withAndroidWidgets = require('expo-widgets/plugin/build/android/withAndroidWidgets').default;
 
-const REFRESH_MS = 30 * 60 * 1000; // Android's minimum; backup for the hourly alarm below
+const REFRESH_MS = 30 * 60 * 1000; // Android's minimum; backup for the alarm below
 const RECEIVER = 'DutyWidgetRefresh';
 
 const widget = (name, displayName, description, columns, rows) => ({
@@ -27,7 +27,7 @@ const widgets = [
   widget('DutyLarge', 'Duty – large', 'Your shift, this week, next duty and reminders', 4, 4),
 ];
 
-// Redraws at the top of every hour: every shift start and end and midnight fall on the hour, and so does "ends in N h".
+// Redraws every quarter hour: a 12-hour duty can start at any time, all other shifts and midnight fall on the hour.
 // RTC (not RTC_WAKEUP) never wakes a sleeping phone; a late alarm fires as soon as the phone wakes.
 const refreshKt = (androidPackage) => `package ${androidPackage}
 
@@ -67,9 +67,9 @@ class ${RECEIVER} : BroadcastReceiver() {
   companion object {
     fun schedule(context: Context) {
       val alarms = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-      val nextHour = Calendar.getInstance().apply {
-        add(Calendar.HOUR_OF_DAY, 1)
-        set(Calendar.MINUTE, 0)
+      val nextQuarter = Calendar.getInstance().apply {
+        set(Calendar.MINUTE, get(Calendar.MINUTE) / 15 * 15)
+        add(Calendar.MINUTE, 15)
         set(Calendar.SECOND, 1)
         set(Calendar.MILLISECOND, 0)
       }.timeInMillis
@@ -80,9 +80,9 @@ class ${RECEIVER} : BroadcastReceiver() {
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
       )
       if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarms.canScheduleExactAlarms()) {
-        alarms.setExact(AlarmManager.RTC, nextHour, pending)
+        alarms.setExact(AlarmManager.RTC, nextQuarter, pending)
       } else {
-        alarms.setWindow(AlarmManager.RTC, nextHour, 10 * 60 * 1000L, pending)
+        alarms.setWindow(AlarmManager.RTC, nextQuarter, 10 * 60 * 1000L, pending)
       }
     }
   }

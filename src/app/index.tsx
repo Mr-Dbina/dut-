@@ -57,6 +57,7 @@ import {
   type DayDoc,
   type DayStatus,
 } from '@/lib/schedule';
+import { isAmPm } from '@/lib/rotation';
 import { useSession } from '@/lib/session';
 import { withStatusColor } from '@/lib/status-colors';
 import { planWidget } from '@/lib/widget-plan';
@@ -287,7 +288,8 @@ export default function HomeScreen() {
         } else {
           const block = blockForDate(blocks, selectedDate);
           if (!block) throw new Error('No duty block covers this date.');
-          entries = shiftCycleForward(block, selectedDate, nextStatus).map((entry) => ({ date: entry.date, day: manualDay(entry.status) }));
+          const before = prev.filter((d) => d.date >= block.startDate && d.date < selectedDate).map((d) => d.day.status);
+          entries = shiftCycleForward(block, selectedDate, nextStatus, before.filter(isAmPm).at(-1)).map((entry) => ({ date: entry.date, day: manualDay(entry.status) }));
         }
         const byDate = new Set(entries.map((entry) => entry.date));
         const next = [...prev.filter((d) => !byDate.has(d.date)), ...entries].sort((a, b) => a.date.localeCompare(b.date));

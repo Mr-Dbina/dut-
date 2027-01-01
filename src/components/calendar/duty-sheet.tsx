@@ -10,11 +10,11 @@ import type { CalendarPalette } from '@/constants/calendar';
 import { DateField } from '@/components/date-field';
 import { DurationSelector } from '@/components/duration-selector';
 import { TimeField } from '@/components/time-field';
-import { clockLabel, DUTY_SHIFTS, STATUS_HOURS } from '@/constants/status';
+import { clockLabel, DUTY_SHIFTS, DUTY_START, dutyShiftHours } from '@/constants/status';
 import { useCalendarTheme } from '@/hooks/use-calendar-theme';
 import { DEPARTMENTS } from '@/lib/departments';
-import { anchorFor, type DutyBlock } from '@/lib/duty-blocks';
-import { MAX_DAYS, type Cycle, type Shift } from '@/lib/rotation';
+import { anchorFor, type DutyBlock, type DutyShift } from '@/lib/duty-blocks';
+import { isAmPm, MAX_DAYS, type Cycle, type Shift } from '@/lib/rotation';
 
 import { Glyph } from './icons';
 import { Pill, TOUCH } from './pills';
@@ -47,21 +47,20 @@ export function DutySheet({ visible, block, today, saving, onClose, onSave, onDe
   const [endDate, setEndDate] = useState(block?.endDate ?? format(addDays(parseISO(today), 29), 'yyyy-MM-dd'));
   const [cycle, setCycle] = useState<Cycle>(block?.cycle ?? { pre: 1, duty: 1, post: 1 });
   const [pattern, setPattern] = useState<DutyBlock['pattern']>(block?.pattern);
-  const [dutyShift, setDutyShift] = useState<Shift | undefined>(block?.dutyShift);
+  const [dutyShift, setDutyShift] = useState<DutyShift | undefined>(block?.dutyShift);
+  const [dutyStart, setDutyStart] = useState(block?.dutyStart ?? DUTY_START);
   const [anchorShift, setAnchorShift] = useState<Shift>(block?.anchorShift ?? 'AM');
   const [preStart, setPreStart] = useState(block?.preStart ?? '07:00');
-  const [preEnd, setPreEnd] = useState(block?.preEnd ?? '17:00');
-  const [timePicker, setTimePicker] = useState<'start' | 'end' | null>(null);
+  const [timePicker, setTimePicker] = useState<'Duty' | 'Pre-Duty' | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   // Parent remounts this via key whenever the sheet opens for a new or edited block.
   const dept = DEPARTMENTS.find((d) => d.code === departmentCode);
   const alternates = !pattern && !!dept?.shiftMode; // 12-hour shift departments swap AM and PM every day
-  const cycles = !pattern && !dept?.shiftMode; // PRE/DUTY/POST days, so duty shift and Pre-Duty hours apply
+  const cycles = !pattern && !dept?.shiftMode; // PRE/DUTY/POST days, so duty shift and Pre-Duty start apply
   const max = format(addDays(parseISO(startDate), MAX_DAYS - 1), 'yyyy-MM-dd');
   const datesOk = endDate >= startDate && /^\d{4}-\d{2}-\d{2}$/.test(endDate);
-  const hoursOk = !cycles || preEnd > preStart;
-  const valid = !!dept && datesOk && hoursOk;
+  const valid = !!dept && datesOk;
   const rotation = {
     startDate,
     departmentCode,
@@ -74,14 +73,13 @@ export function DutySheet({ visible, block, today, saving, onClose, onSave, onDe
   const save = () => {
     if (!dept) return setError('Pick a department.');
     if (!datesOk) return setError('End date must be on or after the start date.');
-    if (!hoursOk) return;
     void onSave({
       id: block?.id ?? newDutyId(startDate, departmentCode),
       endDate,
       ...rotation,
       ...anchor,
       ...(alternates ? { anchorShift } : {}),
-      ...(cycles ? { preStart, preEnd, ...(dutyShift ? { dutyShift } : {}) } : {}),
+      ...(cycles ? { preStart, ...(dutyShift ? { dutyShift } : {}), ...(dutyShift === '12H' ? { dutyStart } : {}) } : {}),
     });
   };
 
@@ -94,6 +92,27 @@ export function DutySheet({ visible, block, today, saving, onClose, onSave, onDe
         { text: 'Cancel', style: 'cancel' },
         { text: 'Delete', style: 'destructive', onPress: () => void onDelete(block) },
       ],
+    );
+  };
+
+  const startTime = (which: 'Duty' | 'Pre-Duty', value: string, onChange: (time: string) => void) => {
+    const open = timePicker === which;
+    return (
+      <>
+        <View style={styles.chips}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ expanded: open }}
+            accessibilityLabel={`${which} starts ${clockLabel(value)}`}
+            onPress={() => setTimePicker(open ? null : which)}
+            style={({ pressed }) => [styles.chip, open && styles.chipSelected, pressed && styles.pressed]}>
+            <Text allowFontScaling={false} style={[styles.chipText, open && styles.chipTextSelected]}>
+              Starts {clockLabel(value)}
+            </Text>
+          </Pressable>
+        </View>
+        {open && <TimeField value={value} onChange={onChange} label={`${which} start time`} />}
+      </>
     );
   };
 
@@ -206,15 +225,15 @@ export function DutySheet({ visible, block, today, saving, onClose, onSave, onDe
                   {alternates ? `SHIFT ON ${format(parseISO(anchor.anchorDate), 'MMM d, yyyy').toUpperCase()}` : 'DUTY SHIFT'}
                 </Text>
                 <View style={styles.chips}>
-                  {(alternates ? DUTY_SHIFTS.filter((o) => o.shift) : DUTY_SHIFTS).map(({ label, shift }) => {
+                  {(alternates ? DUTY_SHIFTS.filter((o) => isAmPm(o.shift)) : DUTY_SHIFTS).map(({ label, shift }) => {
                     const selected = (alternates ? anchorShift : dutyShift) === shift;
                     return (
                       <Pressable
                         key={label}
                         accessibilityRole="button"
                         accessibilityState={{ selected }}
-                        accessibilityLabel={`${label}, ${STATUS_HOURS[shift ?? 'DUTY']}`}
-                        onPress={() => (alternates && shift ? setAnchorShift(shift) : setDutyShift(shift))}
+                        accessibilityLabel={`${label}, ${dutyShiftHours(shift, dutyStart)}`}
+                        onPress={() => (alternates && isAmPm(shift) ? setAnchorShift(shift) : setDutyShift(shift))}
                         style={({ pressed }) => [styles.chip, selected && styles.chipSelected, pressed && styles.pressed]}>
                         <Text allowFontScaling={false} style={[styles.chipText, selected && styles.chipTextSelected]}>
                           {label}
@@ -224,48 +243,18 @@ export function DutySheet({ visible, block, today, saving, onClose, onSave, onDe
                   })}
                 </View>
                 <Text allowFontScaling={false} style={styles.helper}>
-                  {STATUS_HOURS[(alternates ? anchorShift : dutyShift) ?? 'DUTY']}
+                  {dutyShiftHours(alternates ? anchorShift : dutyShift, dutyStart)}
                 </Text>
+                {cycles && dutyShift === '12H' && startTime('Duty', dutyStart, setDutyStart)}
               </>
             )}
 
             {cycles && (
               <>
                 <Text allowFontScaling={false} style={styles.groupLabel}>
-                  PRE-DUTY HOURS
+                  PRE-DUTY START
                 </Text>
-                <View style={styles.chips}>
-                  {(['start', 'end'] as const).map((which) => {
-                    const open = timePicker === which;
-                    const label = `${which === 'start' ? 'Starts' : 'Ends'} ${clockLabel(which === 'start' ? preStart : preEnd)}`;
-                    return (
-                      <Pressable
-                        key={which}
-                        accessibilityRole="button"
-                        accessibilityState={{ expanded: open }}
-                        accessibilityLabel={`Pre-Duty ${label}`}
-                        onPress={() => setTimePicker(open ? null : which)}
-                        style={({ pressed }) => [styles.chip, open && styles.chipSelected, pressed && styles.pressed]}>
-                        <Text allowFontScaling={false} style={[styles.chipText, open && styles.chipTextSelected]}>
-                          {label}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-                {timePicker && (
-                  <TimeField
-                    key={timePicker}
-                    value={timePicker === 'start' ? preStart : preEnd}
-                    onChange={timePicker === 'start' ? setPreStart : setPreEnd}
-                    label={`Pre-Duty ${timePicker} time`}
-                  />
-                )}
-                {!hoursOk && (
-                  <Text allowFontScaling={false} style={styles.error}>
-                    Pre-Duty end time must be after its start time.
-                  </Text>
-                )}
+                {startTime('Pre-Duty', preStart, setPreStart)}
               </>
             )}
 

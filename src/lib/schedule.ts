@@ -2,7 +2,7 @@
 import { format } from 'date-fns';
 
 import { DEPARTMENTS } from './departments.ts';
-import { activeBlock, autoDaysToDrop, diffAutoDays, withoutDates, workedStatus, type DutyBlock } from './duty-blocks.ts';
+import { activeBlock, autoDaysToDrop, diffAutoDays, withoutDates, workedDays, type DutyBlock } from './duty-blocks.ts';
 import { collection, db, deleteDoc, doc, getDoc, getDocs, setDoc, updateDoc, writeBatch } from './firebase';
 import { isPhHoliday } from './holidays-ph.ts';
 import { generateDays, generateOfficeDays, generateShifts, type Cycle, type Modifier, type Shift, type WeekendMode } from './rotation.ts';
@@ -71,14 +71,15 @@ export function generateBlockDays(block: DutyBlock): { date: string; status: Day
     });
   }
   if (!dept?.autoCycle) return [];
-  return generateDays({
+  const days = generateDays({
     anchorDate: block.anchorDate,
     anchorIndex: block.anchorIndex,
     cycle: block.cycle,
     endDate: block.endDate,
     weekendMode: block.weekendMode,
     isHoliday: isPhHoliday,
-  }).map((g) => ({ ...g, status: workedStatus(g.status, block) }));
+  });
+  return workedDays(days, block);
 }
 
 // Saves the profile and regenerates days from anchorDate on.

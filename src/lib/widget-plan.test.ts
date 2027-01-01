@@ -74,6 +74,17 @@ test('a 24-hour duty runs to 07:00 the next day, across a month end', () => {
   assert.deepEqual([s.status, s.badge, s.start, s.end], ['ON DUTY', '24H', '2027-02-28T07:00', '2027-03-01T07:00']);
 });
 
+test('a 12-hour duty runs 12 hours from its own start time, also past midnight', () => {
+  const shift = (dutyStart?: string) =>
+    schedule({ '2027-03-10': 'DUTY', '2027-03-11': 'POST' }, { blocks: [{ ...block, dutyShift: '12H', ...(dutyStart ? { dutyStart } : {}) }] });
+  const s = at(shift(), '2027-03-10T09:00');
+  assert.deepEqual([s.status, s.badge, s.line], ['ON DUTY', '12H', '07:00–19:00']);
+  assert.equal(at(shift('07:30'), '2027-03-10T07:15').line, 'Starts today 07:30');
+  assert.equal(at(shift('07:30'), '2027-03-10T07:30').status, 'ON DUTY');
+  assert.deepEqual([at(shift('20:00'), '2027-03-11T07:59').status, at(shift('20:00'), '2027-03-11T08:00').status], ['ON DUTY', 'FROM DUTY']);
+  assert.ok(planWidget(shift('07:30'), new Date('2027-03-10T06:00')).some((p) => p.from === '2027-03-10T07:30' && p.status === 'ON DUTY'));
+});
+
 test('office duty uses office hours and no badge', () => {
   const s = at(schedule({ '2027-03-10': 'DUTY' }, { blocks: [{ ...block, pattern: 'office' }] }), '2027-03-10T09:00');
   assert.deepEqual([s.status, s.badge, s.line], ['ON DUTY', '', '08:00–17:00']);
@@ -113,7 +124,8 @@ test('reminders for today and tomorrow show; other events and days do not', () =
 });
 
 test('long names end with an ellipsis', () => {
-  assert.equal(at({ ...am, blocks: [{ ...block, departmentCode: 'REHAB' }] }, '2027-03-10T13:00').rotation, 'Physical Medicine & Reh…');
+  assert.equal(at({ ...am, blocks: [{ ...block, departmentCode: 'REHAB' }] }, '2027-03-10T13:00').rotation, 'Physical Medicine & Reha…');
+  assert.equal(at({ ...am, blocks: [{ ...block, departmentCode: 'OBGYN' }] }, '2027-03-10T13:00').rotation, 'Obstetrics and Gynecology');
   assert.equal(truncate('Short', 24), 'Short');
 });
 

@@ -1,7 +1,7 @@
 // What the home screen widgets show and when it changes. Pure, so it is unit tested; duty-widget.android.tsx draws it.
 import { addDays, format, parseISO } from 'date-fns';
 
-import { OFFICE_TIMES, SHIFT_TIMES } from '../constants/status.ts';
+import { OFFICE_TIMES, SHIFT_TIMES, twelveHours } from '../constants/status.ts';
 import { DEPARTMENTS } from './departments.ts';
 import { blockForDate, type DutyBlock } from './duty-blocks.ts';
 import { REMINDER_KIND, type DayEvent } from './event-plan.ts';
@@ -19,7 +19,7 @@ export type WeekDay = { letter: string; num: string; kind: 'duty' | 'side' | '';
 // Times are local "yyyy-MM-ddTHH:mm" without a zone, so they stay right when the device timezone changes.
 export type DutyState = {
   status: DutyLabel;
-  badge: 'AM' | 'PM' | '24H' | '';
+  badge: 'AM' | 'PM' | '24H' | '12H' | '';
   start: string; // the shift on now (ON DUTY) or coming up (PRE DUTY); '' otherwise
   end: string;
   line: string; // one line of time or advice
@@ -53,10 +53,12 @@ function shiftOn(date: string, day: DayDoc | undefined, blocks: DutyBlock[]): Du
   if (!day || day.modifier === 'OFF') return null;
   const { status } = day;
   if (status !== 'DUTY' && status !== 'AM' && status !== 'PM') return null;
-  const office = status === 'DUTY' && blockForDate(blocks, date)?.pattern === 'office';
-  const { start, end } = office ? OFFICE_TIMES : SHIFT_TIMES[status];
+  const block = status === 'DUTY' ? blockForDate(blocks, date) : undefined;
+  const office = block?.pattern === 'office';
+  const half = !office && block?.dutyShift === '12H';
+  const { start, end } = office ? OFFICE_TIMES : half ? twelveHours(block.dutyStart) : SHIFT_TIMES[status];
   const endDate = end <= start ? dayAfter(date, 1) : date;
-  return { date, start: `${date}T${start}`, end: `${endDate}T${end}`, badge: office ? '' : status === 'DUTY' ? '24H' : status };
+  return { date, start: `${date}T${start}`, end: `${endDate}T${end}`, badge: office ? '' : half ? '12H' : status === 'DUTY' ? '24H' : status };
 }
 
 function weekOf(today: string, byDate: Map<string, DayDoc>, blocks: DutyBlock[]): WeekDay[] {
@@ -133,7 +135,7 @@ export function dutyStateAt({ days, blocks, events }: WidgetSchedule, now: Date)
     end: shown?.end ?? '',
     line,
     next: next ? [format(parseISO(next.date), 'EEE, MMM d'), next.badge].filter(Boolean).join(' · ') : '',
-    rotation: truncate(DEPARTMENTS.find((d) => d.code === block?.departmentCode)?.name ?? '', 24),
+    rotation: truncate(DEPARTMENTS.find((d) => d.code === block?.departmentCode)?.name ?? '', 25),
     date: format(now, 'EEE, MMM d'),
     fullDate: format(now, 'EEEE, MMMM d, yyyy'),
     week: weekOf(today, byDate, blocks),

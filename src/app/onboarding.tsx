@@ -8,12 +8,12 @@ import { Choice } from '@/components/choice';
 import { DurationSelector } from '@/components/duration-selector';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { DUTY_SHIFTS, STATUS_HOURS, STATUS_LABELS } from '@/constants/status';
+import { DUTY_SHIFTS, dutyShiftHours, STATUS_HOURS, STATUS_LABELS } from '@/constants/status';
 import { Spacing } from '@/constants/theme';
 import { useStatusColors } from '@/hooks/use-status-colors';
 import { emptyProfile } from '@/lib/day-status';
 import { DEPARTMENTS, type Department } from '@/lib/departments';
-import { activeBlock, normalizeBlocks, upsertBlock, type DutyBlock } from '@/lib/duty-blocks';
+import { activeBlock, normalizeBlocks, upsertBlock, type DutyBlock, type DutyShift } from '@/lib/duty-blocks';
 import { expandCycle, MAX_DAYS, type Cycle, type Shift, type WeekendMode } from '@/lib/rotation';
 import { commitDayChanges, loadProfile, POSITIONS, saveDutyBlock, type Position, type Profile } from '@/lib/schedule';
 import { useSession } from '@/lib/session';
@@ -40,7 +40,7 @@ export default function OnboardingScreen() {
   const [cycle, setCycle] = useState<Cycle>(profile?.cycle ?? { pre: 1, duty: 1, post: 1 });
   const [saved] = useState(() => (profile ? activeBlock(normalizeBlocks(profile), today) : undefined));
   const [pattern, setPattern] = useState<DutyBlock['pattern']>(saved?.pattern);
-  const [dutyShift, setDutyShift] = useState<Shift | undefined>(saved?.dutyShift);
+  const [dutyShift, setDutyShift] = useState<DutyShift | undefined>(saved?.dutyShift);
   const office = pattern === 'office';
   const [weekendMode, setWeekendMode] = useState<WeekendMode>(profile?.weekendMode ?? 'continuous');
   const [anchorIndex, setAnchorIndex] = useState<number | null>(null);
@@ -119,7 +119,8 @@ export default function OnboardingScreen() {
         ...(dept.shiftMode ? { anchorShift: anchorShift ?? 'AM' } : {}),
         ...(pattern && !dept.shiftMode ? { pattern } : {}),
         ...(dutyShift && !office && !dept.shiftMode ? { dutyShift } : {}),
-        ...(current?.preStart && current.preEnd ? { preStart: current.preStart, preEnd: current.preEnd } : {}),
+        ...(dutyShift === '12H' && !office && !dept.shiftMode && current?.dutyStart ? { dutyStart: current.dutyStart } : {}),
+        ...(current?.preStart ? { preStart: current.preStart } : {}),
       };
       await saveDutyBlock(user.uid, upsertBlock(existing, next), base);
       await reloadProfile();
@@ -229,7 +230,7 @@ export default function OnboardingScreen() {
                     ))}
                   </View>
                   <ThemedText type="small" themeColor="textSecondary">
-                    {STATUS_HOURS[dutyShift ?? 'DUTY']}
+                    {dutyShiftHours(dutyShift, saved?.dutyStart)}
                   </ThemedText>
                 </>
               )}

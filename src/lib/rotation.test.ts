@@ -71,7 +71,7 @@ test('12-hour shifts alternate AM/PM through the weekend', () => {
 });
 
 test('hours per status and the Once Relieved window', () => {
-  assert.equal(dayHours({ status: 'PRE' }), '7:00 AM – 5:00 PM');
+  assert.equal(dayHours({ status: 'PRE' }), 'Starts 7:00 AM');
   assert.equal(dayHours({ status: 'DUTY' }), '7:00 AM – 7:00 AM next day (24 hrs)');
   assert.equal(dayHours({ status: 'POST' }), '7:00 AM – 12:00 NN or 5:00 PM');
   assert.equal(dayHours({ status: 'POST', modifier: 'ONCE_RELIEVED' }), '7:00 AM – once relieved (~8:00–9:00 AM)');

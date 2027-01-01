@@ -5,6 +5,7 @@ import { addDays, differenceInCalendarDays, format, getDay, parseISO } from 'dat
 export type Status = 'PRE' | 'DUTY' | 'POST';
 // 12-hour shift departments (Emergency Medicine): 7 AM – 7 PM, then 7 PM – 7 AM. No PRE/POST.
 export type Shift = 'AM' | 'PM';
+export const isAmPm = (value?: string): value is Shift => value === 'AM' || value === 'PM';
 export type Modifier = 'OFF' | 'ONCE_RELIEVED';
 // continuous: 24/7 departments, counter runs through weekends.
 // noWeekend: Sat, Sun, holidays are off and do not advance the counter.

@@ -4,7 +4,9 @@ import { addDays, addMonths, addYears, differenceInCalendarDays, format, parseIS
 
 import { DEPARTMENTS } from './departments.ts';
 import type { DayDoc, DayStatus, Profile } from './schedule.ts';
-import { expandCycle, type Cycle, type Modifier, type Shift, type WeekendMode } from './rotation.ts';
+import { expandCycle, isAmPm, type Cycle, type Modifier, type Shift, type WeekendMode } from './rotation.ts';
+
+export type DutyShift = Shift | '12H';
 
 export type DutyBlock = {
   id: string;
@@ -20,9 +22,11 @@ export type DutyBlock = {
   // cycle/weekendMode are then ignored but kept valid for the profile mirror.
   // Absent = the PRE/DUTY/POST cycle, so older blocks need no migration.
   pattern?: 'office';
-  dutyShift?: Shift; // 12-hour shift worked on Duty days; absent = 24 hours. Never changes the rotation.
-  preStart?: string; // "HH:mm" Pre-Duty hours; absent = 7:00 AM – 5:00 PM
-  preEnd?: string;
+  // AM/PM = shift of the first Duty day, later ones alternate. 12H = 12 hours from dutyStart, no AM/PM.
+  // Absent = 24 hours. Never changes the rotation.
+  dutyShift?: DutyShift;
+  dutyStart?: string; // "HH:mm", 12H only; absent = 7:00 AM
+  preStart?: string; // "HH:mm" Pre-Duty start; absent = 7:00 AM
 };
 
 export type DurationUnit = 'days' | 'months' | 'years';
@@ -63,9 +67,20 @@ function readBlock(block: DutyBlock): DutyBlock {
   return { ...rest, dutyShift: anchorShift ?? 'AM' };
 }
 
-// A generated status as this block's user works it: Duty days become AM or PM when a shift is set.
-export function workedStatus(status: DayStatus, block: Pick<DutyBlock, 'pattern' | 'dutyShift'>): DayStatus {
-  return status === 'DUTY' && block.dutyShift && block.pattern !== 'office' ? block.dutyShift : status;
+// Generated days as this block's user works them: with AM/PM set, Duty days alternate AM and PM in order.
+// `days` must start at the block's anchor, or the first shift is wrong.
+export function workedDays<T extends { status: DayStatus }>(
+  days: T[],
+  block: Pick<DutyBlock, 'pattern' | 'dutyShift'>,
+): (Omit<T, 'status'> & { status: DayStatus })[] {
+  if (block.pattern === 'office' || !isAmPm(block.dutyShift)) return days;
+  let shift: Shift = block.dutyShift;
+  return days.map((d) => {
+    if (d.status !== 'DUTY') return d;
+    const status = shift;
+    shift = shift === 'AM' ? 'PM' : 'AM';
+    return { ...d, status };
+  });
 }
 
 // Legacy profile → the one block it already describes. An explicit empty list means no duty.
@@ -202,23 +217,22 @@ export function withoutDates<T extends { date: string }>(days: T[], dates: strin
 
 // Shifts the rotation sequence so `startDate` gets `status`, through the end of the block.
 // Dates before `startDate` are never returned, so past days stay as they were.
+// AM/PM duties alternate from the picked shift, or carry on after `lastShift`, the last one worked before `startDate`.
 export function shiftCycleForward(
   block: DutyBlock,
   startDate: string,
   status: DayStatus,
+  lastShift?: Shift,
 ): { date: string; status: DayStatus }[] {
   if (block.pattern === 'office') throw new Error('Office hours follow the calendar week. Edit this day only.');
   const alternates = !!DEPARTMENTS.find((d) => d.code === block.departmentCode)?.shiftMode;
-  const picked = status === 'AM' || status === 'PM';
-  // The picked AM, PM or 24-hour Duty is the one used from here on; otherwise the block's own shift.
-  const duty = picked || status === 'DUTY' ? status : workedStatus('DUTY', block);
-  const seq: DayStatus[] =
-    alternates && picked ? ['AM', 'PM'] : expandCycle(block.cycle).map((s) => (s === 'DUTY' ? duty : s));
-  const index = seq.indexOf(status);
+  const picked = isAmPm(status);
+  const seq: DayStatus[] = alternates && picked ? ['AM', 'PM'] : expandCycle(block.cycle);
+  const index = seq.indexOf(picked && !alternates ? 'DUTY' : status);
   if (index < 0) return [];
 
-  return blockDatesFrom(block, startDate).map((date, i) => ({
-    date,
-    status: seq[(index + i) % seq.length],
-  }));
+  const days = blockDatesFrom(block, startDate).map((date, i) => ({ date, status: seq[(index + i) % seq.length] }));
+  if (status === 'DUTY') return days; // picked plain Duty: no AM/PM from here on
+  const resumed = lastShift && isAmPm(block.dutyShift) ? (lastShift === 'AM' ? 'PM' : 'AM') : block.dutyShift;
+  return workedDays(days, { dutyShift: picked ? status : resumed });
 }
