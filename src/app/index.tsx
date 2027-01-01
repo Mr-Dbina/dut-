@@ -26,7 +26,6 @@ import {
   currentStatusColorOverrides,
   resetStatusColors,
   setStatusColor,
-  useStatusColors,
 } from '@/hooks/use-status-colors';
 import { manualDay } from '@/lib/day-status';
 import { DEPARTMENTS } from '@/lib/departments';
@@ -107,10 +106,9 @@ export default function HomeScreen() {
   const dept = DEPARTMENTS.find((d) => d.code === profile?.departmentCode);
   const blocks = useMemo(() => (profile ? normalizeBlocks(profile) : []), [profile]);
   const options = statusOptions(dept?.shiftMode, activeBlock(blocks, today)?.dutyShift);
-  const statusColors = useStatusColors();
   useEffect(() => {
-    if (daysLoaded) updateDutyWidget(planWidget(days, blocks, statusColors, today));
-  }, [daysLoaded, days, blocks, statusColors, today]);
+    if (daysLoaded) updateDutyWidget(planWidget({ days, blocks, events }, parseISO(today)));
+  }, [daysLoaded, days, blocks, events, today]);
   const daysByDate = useMemo(() => new Map(days.map((d) => [d.date, d.day])), [days]);
   const eventsByDate = useMemo(() => groupEventsByDate(events), [events]);
   const selectedDay = daysByDate.get(selectedDate);

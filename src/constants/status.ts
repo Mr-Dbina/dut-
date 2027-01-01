@@ -72,6 +72,13 @@ export const STATUS_HOURS: Record<DayStatus, string> = {
   LEAVE: 'No duty hours',
 };
 
+// The same duty hours as 24-hour times, for the widget. An end at or before the start is on the next day.
+export const SHIFT_TIMES = {
+  DUTY: { start: '07:00', end: '07:00' },
+  AM: { start: '07:00', end: '19:00' },
+  PM: { start: '19:00', end: '07:00' },
+} as const;
+
 // Duty shift choices for a duty period; no shift = 24-hour duty.
 export const DUTY_SHIFTS: { label: string; shift?: Shift }[] = [
   { label: '24 hours' },
@@ -85,6 +92,7 @@ export const MODIFIER_LABELS = {
 } as const;
 
 export const OFFICE_HOURS = '8:00 AM – 5:00 PM';
+export const OFFICE_TIMES = { start: '08:00', end: '17:00' } as const;
 
 // "HH:mm" → "h:mm AM/PM".
 export function clockLabel(time: string): string {
